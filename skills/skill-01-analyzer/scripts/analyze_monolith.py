@@ -2047,6 +2047,7 @@ class ManifestBuilder:
         endpoints_by_module: dict[str, list[EndpointNode]],
         analysis_by_module: dict[str, ModuleAnalysisResult],
         all_warnings: list[str],
+        service_analyses: Optional[list[dict]] = None,
     ):
         """
         Parámetros:
@@ -2055,12 +2056,15 @@ class ManifestBuilder:
           - endpoints_by_module: Dict {module_name: [EndpointNode]}
           - analysis_by_module: Dict {module_name: ModuleAnalysisResult}
           - all_warnings: Lista acumulada de advertencias de todos los componentes
+          - service_analyses: Lista de {"name", "file", "anti_patterns": [AntiPatternMatch]}
+            con los módulos de servicio analizados (opcional)
         """
         self.monolith_path = monolith_path.resolve()
         self.blueprints = blueprints
         self.endpoints_by_module = endpoints_by_module
         self.analysis_by_module = analysis_by_module
         self.all_warnings = all_warnings
+        self.service_analyses = service_analyses or []
 
     # ------------------------------------------------------------------
     # Interfaz pública
@@ -2078,10 +2082,16 @@ class ManifestBuilder:
             "modules": self._build_modules(),
             "lambda_layers": self._build_lambda_layers(),
             "migration_sequence": self._build_migration_sequence(),
+            "services": self._build_services(),
         }
 
         # Completar summary después de tener modules construidos
         manifest["summary"] = self._build_summary(manifest["modules"])
+        # Los anti-patrones de módulos de servicio también cuentan en el resumen
+        for service in manifest["services"]:
+            for ap in service["anti_patterns"]:
+                counts = manifest["summary"]["anti_pattern_summary"]
+                counts[ap["code"]] = counts.get(ap["code"], 0) + 1
 
         # Validar invariantes antes de retornar
         self._validate_invariants(manifest)
@@ -2147,6 +2157,29 @@ class ManifestBuilder:
             "skill_version": SKILL_VERSION,
             "warnings": self.all_warnings,
         }
+
+    def _build_services(self) -> list[dict]:
+        """
+        Serializa los módulos de servicio analizados (singletons y otro estado en
+        memoria). Un servicio sin hallazgos también se lista, con anti_patterns vacío.
+        """
+        return [
+            {
+                "name": svc["name"],
+                "file": svc["file"],
+                "anti_patterns": [
+                    {
+                        "code": ap.code,
+                        "description": ap.description,
+                        "gap_ids": ap.gap_ids,
+                        "severity": ap.severity,
+                        "location": ap.location,
+                    }
+                    for ap in svc["anti_patterns"]
+                ],
+            }
+            for svc in self.service_analyses
+        ]
 
     def _build_summary(self, modules: list[dict]) -> dict:
         """
@@ -2224,8 +2257,18 @@ class ManifestBuilder:
             # Construir la lista de endpoints con todos los campos
             endpoint_dicts = []
             for ep in endpoints:
-                ep_aps = analysis.endpoint_antipatterns.get(ep.endpoint_id, [])
-                all_aps = ep_aps + analysis.module_antipatterns
+                # AntiPatternRegistry.analyze_module indexa los hallazgos por el nombre
+                # de la función Python (func_name), no por endpoint_id
+                # ("<modulo>.<func_name>"). Buscar por endpoint_id descartaba en
+                # silencio todos los hallazgos de nivel función.
+                ep_aps = analysis.endpoint_antipatterns.get(ep.func_name, [])
+                # analyze_module ya propaga algunos hallazgos de módulo (token
+                # blacklist, cross-blueprint) a los endpoints como el MISMO objeto;
+                # se deduplica por identidad para no contarlos dos veces.
+                all_aps = ep_aps + [
+                    m for m in analysis.module_antipatterns
+                    if not any(m is e for e in ep_aps)
+                ]
 
                 # Calcular complexity y compute_target usando los clasificadores
                 complexity = ComplexityScorer.score(ep, all_aps)
@@ -2607,42 +2650,41 @@ def _run_analysis(args) -> None:
         if total_aps > 0:
             print(f"  ⚠ {module_name}: {total_aps} anti-patrón(es) detectado(s)", file=sys.stderr)
 
-    # === Paso 4b: Analizar anti-patrones en archivos de servicios ===
-    # Los archivos *_service.py pueden contener singletons u otros anti-patrones
-    # que no están en routes.py pero son relevantes para la migración
-    print("🔬 Analizando archivos de servicios...", file=sys.stderr)
-    service_files = list(monolith_path.rglob("*_service.py"))
-    
+    # === Paso 4b: Analizar anti-patrones en módulos de servicio ===
+    # Los singletons y el estado en memoria viven en módulos de servicio
+    # (p. ej. app/services/cache_service.py), no en los routes.py de los
+    # blueprints. Los hallazgos se guardan estructurados en la sección "services"
+    # del manifiesto y cuentan en summary.anti_pattern_summary.
+    print("🔬 Analizando módulos de servicio...", file=sys.stderr)
+    service_analyses: list[dict] = []
+    service_files = _discover_service_files(monolith_path)
+
     if service_files:
-        print(f"  Encontrados {len(service_files)} archivo(s) de servicio", file=sys.stderr)
-        
-        for service_file in service_files:
-            service_name = service_file.stem  # e.g., "cache_service"
-            
-            try:
-                with service_file.open("r", encoding="utf-8") as f:
-                    source = f.read()
-                service_tree = ast.parse(source, filename=str(service_file))
-                
-                # Ejecutar detectores de nivel de módulo
-                registry = AntiPatternRegistry()
-                # Usar lista vacía de endpoints ya que los servicios no tienen rutas HTTP
-                service_result = registry.analyze_module(service_tree, [], service_name)
-                
-                # Si se encontraron anti-patrones en el servicio, reportarlos
-                if service_result.module_antipatterns:
-                    print(f"  ⚠ {service_name}: {len(service_result.module_antipatterns)} anti-patrón(es) detectado(s)", file=sys.stderr)
-                    
-                    # Agregar los hallazgos de servicios a all_warnings para incluirlos en el manifiesto
-                    for ap in service_result.module_antipatterns:
-                        all_warnings.append(
-                            f"Anti-patrón {ap.code} detectado en servicio {service_name}: {ap.description}"
-                        )
-                        
-            except (OSError, SyntaxError) as exc:
-                all_warnings.append(
-                    f"No se pudo analizar el servicio '{service_name}': {exc}"
-                )
+        print(f"  Encontrados {len(service_files)} módulo(s) de servicio", file=sys.stderr)
+
+    for service_file in service_files:
+        service_name = service_file.stem  # e.g., "cache_service"
+        try:
+            source = service_file.read_text(encoding="utf-8")
+            service_tree = ast.parse(source, filename=str(service_file))
+        except (OSError, SyntaxError, UnicodeDecodeError) as exc:
+            all_warnings.append(
+                f"No se pudo analizar el servicio '{service_name}': {exc}"
+            )
+            continue
+
+        # Los servicios no exponen rutas HTTP: solo aplican los detectores de módulo.
+        service_result = AntiPatternRegistry().analyze_module(service_tree, [], service_name)
+        service_analyses.append({
+            "name": service_name,
+            "file": service_file.relative_to(monolith_path).as_posix(),
+            "anti_patterns": service_result.module_antipatterns,
+        })
+        if service_result.module_antipatterns:
+            print(
+                f"  ⚠ {service_name}: {len(service_result.module_antipatterns)} anti-patrón(es) detectado(s)",
+                file=sys.stderr,
+            )
 
     # === Paso 5: Construir y escribir el manifiesto ===
     print("📦 Construyendo migration-manifest.json...", file=sys.stderr)
@@ -2653,6 +2695,7 @@ def _run_analysis(args) -> None:
         endpoints_by_module=endpoints_by_module,
         analysis_by_module=analysis_by_module,
         all_warnings=all_warnings,
+        service_analyses=service_analyses,
     )
 
     manifest = builder.build()
@@ -2687,6 +2730,27 @@ def _run_analysis(args) -> None:
         print(f"\n⚠ {len(all_warnings)} advertencia(s) — ver metadata.warnings en el manifiesto", file=sys.stderr)
 
     print("=" * 70, file=sys.stderr)
+
+
+_SERVICE_SCAN_EXCLUDED_DIRS = {
+    "__pycache__", "tests", "test", ".venv", "venv", "env", "node_modules",
+    "serverless_taller",
+}
+
+
+def _discover_service_files(monolith_path: Path) -> list[Path]:
+    """
+    Localiza los módulos de servicio (*_service.py) del monolito, en orden estable.
+    Excluye tests, entornos virtuales y el código serverless ya generado
+    (serverless_taller/), que no es parte de la aplicación a migrar.
+    """
+    found = []
+    for path in sorted(monolith_path.rglob("*_service.py")):
+        relative_dirs = path.relative_to(monolith_path).parts[:-1]
+        if any(part in _SERVICE_SCAN_EXCLUDED_DIRS for part in relative_dirs):
+            continue
+        found.append(path)
+    return found
 
 
 def _calculate_cohesion(module_name: str, endpoints: list[EndpointNode], result: ModuleAnalysisResult) -> str:

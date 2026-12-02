@@ -98,7 +98,8 @@ python analyze_monolith.py --path ../monolith --output /tmp/manifest.json
   "summary": { /* Aggregated metrics */ },
   "modules": [ /* Per-module analysis */ ],
   "lambda_layers": [ /* Recommended Lambda Layers */ ],
-  "migration_sequence": [ /* Ordered migration phases */ ]
+  "migration_sequence": [ /* Ordered migration phases */ ],
+  "services": [ /* Service modules (*_service.py) with module-level anti-patterns */ ]
 }
 ```
 
@@ -241,6 +242,32 @@ Array of module objects:
     "module": "servicios",
     "justification": "Menor acoplamiento (isolation=high)...",
     "prerequisites": []
+  }
+]
+```
+
+### Section: `services`
+
+Service modules (`*_service.py`) analyzed with the module-level detectors. These
+files hold in-memory state (singletons, caches) that never appears in a blueprint's
+`routes.py`. Test folders, virtual environments and the generated `serverless_taller/`
+code are skipped. A service with no findings is still listed, with an empty
+`anti_patterns` list. Findings here are also counted in `summary.anti_pattern_summary`.
+
+```json
+[
+  {
+    "name": "cache_service",
+    "file": "app/services/cache_service.py",
+    "anti_patterns": [
+      {
+        "code": "AP-in-memory-singleton",
+        "description": "...",
+        "gap_ids": [],
+        "severity": "medium",
+        "location": "..."
+      }
+    ]
   }
 ]
 ```

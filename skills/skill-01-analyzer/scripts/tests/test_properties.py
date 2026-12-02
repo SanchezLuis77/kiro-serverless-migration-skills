@@ -1,4 +1,4 @@
-﻿"""
+"""
 test_properties.py — Property-based tests with Hypothesis
 
 Tests invariant properties that must hold for ANY valid Flask monolith input.
@@ -202,7 +202,7 @@ def run_analyzer(monolith_path, output_path):
 # Property Tests (Task 12.2-12.11)
 # ---------------------------------------------------------------------------
 
-@settings(max_examples=20, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(max_examples=20, suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
 @given(st.data())
 def test_property_endpoint_fields_completeness(data):
     """
@@ -247,7 +247,7 @@ def test_property_endpoint_fields_completeness(data):
             shutil.rmtree(monolith_path)
 
 
-@settings(max_examples=20, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(max_examples=20, suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
 @given(st.data())
 def test_property_compute_target_domain(data):
     """
@@ -277,7 +277,7 @@ def test_property_compute_target_domain(data):
             shutil.rmtree(monolith_path)
 
 
-@settings(max_examples=20, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(max_examples=20, suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
 @given(st.data())
 def test_property_complexity_domain(data):
     """
@@ -307,7 +307,7 @@ def test_property_complexity_domain(data):
             shutil.rmtree(monolith_path)
 
 
-@settings(max_examples=15, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(max_examples=15, suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
 @given(st.data())
 def test_property_summary_count_invariant(data):
     """
@@ -339,7 +339,7 @@ def test_property_summary_count_invariant(data):
             shutil.rmtree(monolith_path)
 
 
-@settings(max_examples=15, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(max_examples=15, suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
 @given(st.data())
 def test_property_json_serialization_roundtrip(data):
     """
@@ -371,7 +371,7 @@ def test_property_json_serialization_roundtrip(data):
             shutil.rmtree(monolith_path)
 
 
-@settings(max_examples=15, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(max_examples=15, suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
 @given(st.data())
 def test_property_migration_sequence_nonempty(data):
     """

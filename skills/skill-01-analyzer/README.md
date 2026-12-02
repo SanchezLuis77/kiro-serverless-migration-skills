@@ -22,6 +22,7 @@ Es un archivo JSON que describe:
 | `modules` | Cada blueprint Flask con sus endpoints, anti-patrones detectados, cohesión e aislamiento |
 | `lambda_layers` | Lambda Layers recomendadas derivadas del análisis de dependencias compartidas |
 | `migration_sequence` | Secuencia de migración por fases siguiendo el patrón Strangler Fig |
+| `services` | Módulos de servicio (`*_service.py`) con sus anti-patrones de nivel módulo, p. ej. singletons con estado en memoria |
 | `summary` | Contadores agregados: total de endpoints, candidatos por destino de cómputo, bloqueadores críticos |
 
 ---
@@ -188,13 +189,13 @@ Fases de migración ordenadas por complejidad de acoplamiento creciente (patrón
   "requires_transformation": 1,
   "critical_blockers": 1,
   "anti_pattern_summary": {
-    "AP-token-blacklist": 1,
+    "AP-token-blacklist": 5,
+    "AP-session-flask": 2,
+    "AP-cross-blueprint": 12,
+    "AP-order-num-ts": 2,
     "AP-local-filesystem": 1,
     "AP-strftime-sqlite": 1,
-    "AP-session-flask": 2,
-    "AP-order-num-ts": 1,
-    "AP-cross-blueprint": 8,
-    "AP-in-memory-singleton": 4
+    "AP-in-memory-singleton": 2
   }
 }
 ```
