@@ -64,7 +64,8 @@
 
 ### Reference Monolith Analysis
 - ✅ **5 models** correctly identified (Usuario, Cliente, Servicio, OrdenTrabajo, DetalleOrden)
-- ✅ **0 SQLite patterns** detected (monolith uses datetime.utcnow, not strftime)
+- ✅ **1 SQLite pattern** detected: `func.strftime` at `app/blueprints/reportes/routes.py:149` (→ `to_char`). The Python `strftime` in `app/utils/helpers.py` is correctly not flagged.
+- ℹ️ An earlier version reported "0 patterns": it scanned only `app/models/` with a text regex, so it never saw the query in `reportes/routes.py`. It now scans all of `app/` using the AST.
 - ✅ **VPC template** valid (202 lines)
 - ✅ **RDS template** valid (170 lines)
 - ✅ **Deployment guide** generated (complete with cost estimates)
@@ -119,7 +120,7 @@ skills/skill-02-persistence/
 ### Key Algorithms
 - **Manifest Loading:** JSON validation with required keys check
 - **Model Analysis:** AST traversal to detect `db.Model` inheritance
-- **SQLite Detection:** Regex pattern matching for function calls
+- **SQLite Detection:** AST analysis of SQLAlchemy `func.<name>(...)` calls (also `db.func.<name>`) across `app/`, plus a regex on string arguments of `text()` / `execute()` / `exec_driver_sql()` for raw SQL. Python's own `datetime.strftime` is not flagged. Tests, virtualenvs and generated `serverless_taller/` code are skipped.
 - **Template Generation:** Multi-AZ VPC + Aurora + RDS Proxy in one click
 
 ---

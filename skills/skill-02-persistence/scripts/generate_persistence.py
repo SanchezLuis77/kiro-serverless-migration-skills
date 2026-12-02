@@ -79,6 +79,25 @@ SQLITE_FUNCTIONS_TO_REPLACE = {
     "julianday": "EXTRACT(EPOCH FROM {}) / 86400",
 }
 
+# Subdirectorios que no forman parte del código de aplicación a migrar.
+SCAN_EXCLUDED_DIRS = {
+    "__pycache__", "tests", "test", ".venv", "venv", "env", "node_modules",
+    "serverless_taller",
+}
+
+# Funciones SQLite escritas dentro de SQL crudo, e.g. text("... strftime('%Y', f) ...").
+_SQLITE_RAW_SQL_RE = re.compile(
+    r"\b(" + "|".join(SQLITE_FUNCTIONS_TO_REPLACE) + r")\s*\(", re.IGNORECASE
+)
+
+# Llamadas cuyo argumento string se interpreta como SQL.
+_RAW_SQL_CALLEES = {"text", "execute", "exec_driver_sql"}
+
+
+def _format_replacement(replacement: str) -> str:
+    """Muestra el reemplazo PostgreSQL; agrega '()' solo si es un nombre de función."""
+    return replacement if "(" in replacement else f"{replacement}()"
+
 
 # ---------------------------------------------------------------------------
 # === ManifestLoader ===
@@ -128,29 +147,39 @@ class ModelAnalyzer:
     funciones SQLite no portables a PostgreSQL.
     """
 
-    def __init__(self, models_dir: Path) -> None:
+    def __init__(
+        self,
+        models_dir: Path,
+        scan_root: Optional[Path] = None,
+        project_root: Optional[Path] = None,
+    ) -> None:
         self.models_dir = models_dir
+        # Directorio donde se buscan funciones SQLite. Las consultas con
+        # func.strftime viven en los routes.py de los blueprints, no en los
+        # modelos, por eso main() pasa el directorio app/ completo. Si no se
+        # indica, se conserva el comportamiento original (solo models_dir).
+        self.scan_root = scan_root if scan_root is not None else models_dir
+        self.project_root = (
+            project_root if project_root is not None else models_dir.parent.parent
+        )
         self.warnings: List[str] = []
         self.models_found: List[str] = []
-        self.sqlite_patterns_detected: List[Dict[str, str]] = []
+        self.sqlite_patterns_detected: List[Dict[str, Any]] = []
 
     def analyze(self) -> Dict[str, Any]:
         """
-        Recorre el directorio de modelos y devuelve un resumen del análisis.
+        Recorre el directorio de modelos (clases db.Model) y el directorio de
+        escaneo (funciones SQLite) y devuelve un resumen del análisis.
         """
-        if not self.models_dir.exists():
+        if self.models_dir.exists():
+            for py_file in sorted(self.models_dir.rglob("*.py")):
+                if py_file.name == "__init__.py":
+                    continue
+                self._analyze_file(py_file)
+        else:
             self.warnings.append(f"Models directory not found: {self.models_dir}")
-            return {
-                "total_models": 0,
-                "models": [],
-                "sqlite_patterns": [],
-                "warnings": self.warnings,
-            }
 
-        for py_file in self.models_dir.rglob("*.py"):
-            if py_file.name == "__init__.py":
-                continue
-            self._analyze_file(py_file)
+        self._scan_sqlite_usage()
 
         return {
             "total_models": len(self.models_found),
@@ -177,8 +206,7 @@ class ModelAnalyzer:
                 if self._inherits_from_model(node):
                     self.models_found.append(node.name)
 
-        # Detectar funciones SQLite en el código
-        self._detect_sqlite_functions(py_file, source)
+
 
     @staticmethod
     def _inherits_from_model(class_node: ast.ClassDef) -> bool:
@@ -192,18 +220,95 @@ class ModelAnalyzer:
                 return True
         return False
 
-    def _detect_sqlite_functions(self, py_file: Path, source: str) -> None:
+    # ------------------------------------------------------------------
+    # Detección de funciones SQLite (AST)
+    # ------------------------------------------------------------------
+
+    def _scan_sqlite_usage(self) -> None:
         """
-        Busca referencias a funciones SQLite (strftime, datetime, etc.) en el código.
+        Recorre scan_root y registra cada uso de funciones SQLite no portables.
+        Omite directorios que no son código de aplicación (tests, venv, código
+        serverless ya generado).
         """
-        for func_name in SQLITE_FUNCTIONS_TO_REPLACE:
-            pattern = rf"\b{func_name}\("
-            if re.search(pattern, source):
-                self.sqlite_patterns_detected.append({
-                    "file": str(py_file.relative_to(self.models_dir.parent.parent)),
-                    "function": func_name,
-                    "replacement": SQLITE_FUNCTIONS_TO_REPLACE[func_name],
-                })
+        if not self.scan_root.exists():
+            self.warnings.append(f"Scan directory not found: {self.scan_root}")
+            return
+
+        for py_file in sorted(self.scan_root.rglob("*.py")):
+            relative_parts = py_file.relative_to(self.scan_root).parts[:-1]
+            if any(part in SCAN_EXCLUDED_DIRS for part in relative_parts):
+                continue
+            try:
+                source = py_file.read_text(encoding="utf-8", errors="replace")
+                tree = ast.parse(source, filename=str(py_file))
+            except SyntaxError as exc:
+                self.warnings.append(f"SyntaxError in {py_file}: {exc}")
+                continue
+            self._detect_sqlite_functions(py_file, tree)
+
+    def _detect_sqlite_functions(self, py_file: Path, tree: ast.AST) -> None:
+        """
+        Registra usos de funciones SQLite mediante análisis AST. Reconoce dos formas:
+
+          1. Llamadas SQLAlchemy ``func.<nombre>(...)`` (también ``db.func.<nombre>``).
+             No marca ``fecha.strftime(...)`` de la biblioteca estándar de Python,
+             porque ahí el receptor no es ``func``.
+          2. SQL crudo: argumentos string de ``text(...)``, ``execute(...)`` o
+             ``exec_driver_sql(...)`` que contengan ``<nombre>(``.
+        """
+        try:
+            display_path = str(py_file.relative_to(self.project_root))
+        except ValueError:
+            display_path = str(py_file)
+
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+
+            name = self._sqlalchemy_func_name(node)
+            if name in SQLITE_FUNCTIONS_TO_REPLACE:
+                self._record(display_path, name, node.lineno, "func")
+
+            if self._callee_name(node) in _RAW_SQL_CALLEES:
+                for arg in node.args:
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        for match in _SQLITE_RAW_SQL_RE.finditer(arg.value):
+                            self._record(
+                                display_path, match.group(1).lower(), node.lineno, "raw_sql"
+                            )
+
+    @staticmethod
+    def _sqlalchemy_func_name(call: ast.Call) -> Optional[str]:
+        """Devuelve 'strftime' para func.strftime(...) / db.func.strftime(...); None si no aplica."""
+        target = call.func
+        if not isinstance(target, ast.Attribute):
+            return None
+        receiver = target.value
+        if isinstance(receiver, ast.Name) and receiver.id == "func":
+            return target.attr
+        if isinstance(receiver, ast.Attribute) and receiver.attr == "func":
+            return target.attr
+        return None
+
+    @staticmethod
+    def _callee_name(call: ast.Call) -> Optional[str]:
+        """Nombre simple del invocable: text(...) → 'text'; db.session.execute(...) → 'execute'."""
+        if isinstance(call.func, ast.Name):
+            return call.func.id
+        if isinstance(call.func, ast.Attribute):
+            return call.func.attr
+        return None
+
+    def _record(self, file: str, function: str, line: int, kind: str) -> None:
+        entry = {
+            "file": file.replace("\\", "/"),
+            "line": line,
+            "function": function,
+            "kind": kind,
+            "replacement": SQLITE_FUNCTIONS_TO_REPLACE[function],
+        }
+        if entry not in self.sqlite_patterns_detected:
+            self.sqlite_patterns_detected.append(entry)
 
 
 # ---------------------------------------------------------------------------
@@ -693,13 +798,25 @@ def main():
     # Analizar modelos
     models_dir = args.monolith / "app" / "models"
     print(f"\n🔍 Analizando modelos en: {models_dir}")
-    analyzer = ModelAnalyzer(models_dir)
+    # Las funciones SQLite se buscan en todo app/ (models, blueprints, utils),
+    # no solo en los modelos: func.strftime vive en los routes.py.
+    scan_root = args.monolith / "app"
+    analyzer = ModelAnalyzer(
+        models_dir,
+        scan_root=scan_root if scan_root.exists() else args.monolith,
+        project_root=args.monolith,
+    )
     model_analysis = analyzer.analyze()
     print(f"✅ Modelos encontrados: {model_analysis['total_models']}")
     if model_analysis['sqlite_patterns']:
         print(f"⚠️  Patrones SQLite detectados: {len(model_analysis['sqlite_patterns'])}")
         for pattern in model_analysis['sqlite_patterns']:
-            print(f"   - {pattern['file']}: {pattern['function']}() → {pattern['replacement']}()")
+            print(
+                f"   - {pattern['file']}:{pattern['line']}: "
+                f"{pattern['function']}() → {_format_replacement(pattern['replacement'])}"
+            )
+    for warning in model_analysis['warnings']:
+        print(f"⚠️  {warning}")
 
     # Crear directorio de salida
     output_dir = Path(args.output)
@@ -740,12 +857,42 @@ def main():
     sys.exit(0)
 
 
+def _render_sqlite_section(patterns: List[Dict[str, Any]]) -> str:
+    """Tabla Markdown con los usos de funciones SQLite detectados (o mensaje de ausencia)."""
+    if not patterns:
+        return "\n✅ No se detectaron funciones SQLite incompatibles con PostgreSQL.\n"
+    lines = [
+        "",
+        "Los siguientes usos de funciones SQLite NO son compatibles con PostgreSQL:",
+        "",
+        "| Archivo | Línea | Función SQLite | Reemplazo PostgreSQL |",
+        "|---------|-------|----------------|----------------------|",
+    ]
+    for p in patterns:
+        lines.append(
+            f"| `{p['file']}` | {p['line']} | `{p['function']}()` | "
+            f"`{_format_replacement(p['replacement'])}` |"
+        )
+    lines.append("")
+    if any(p["function"] == "strftime" for p in patterns):
+        lines.append(
+            "**Nota:** los códigos de formato también cambian. `strftime('%Y-%m', col)` "
+            "equivale a `to_char(col, 'YYYY-MM')`."
+        )
+        lines.append("")
+    lines.append(
+        "**Acción requerida:** reescribe estas consultas antes de conectar la aplicación "
+        "a Aurora PostgreSQL. El Skill solo las reporta; no modifica el código de la aplicación."
+    )
+    return "\n".join(lines) + "\n"
+
+
 def generate_deployment_guide(db_name: str, vpc_cidr: str, model_analysis: Dict) -> str:
     """
     Genera la guía de despliegue en Markdown.
     """
     timestamp = datetime.utcnow().isoformat()
-    return textwrap.dedent(f"""\
+    guide = textwrap.dedent(f"""\
     # Deployment Guide — Skill 02: Migrador de Persistencia
     
     **Generado:** {timestamp}
@@ -1002,24 +1149,12 @@ def generate_deployment_guide(db_name: str, vpc_cidr: str, model_analysis: Dict)
     ---
     
     ## ⚠️ Patrones SQLite Detectados
-    
-    Los siguientes archivos usan funciones SQLite que NO son compatibles con PostgreSQL:
-    
+
     """)
-    
-    # Agregar tabla de patrones detectados
-    guide = generate_deployment_guide.__doc__ or ""
-    if model_analysis['sqlite_patterns']:
-        guide += "\n| Archivo | Función SQLite | Reemplazo PostgreSQL |\n"
-        guide += "|---------|----------------|---------------------|\n"
-        for pattern in model_analysis['sqlite_patterns']:
-            guide += f"| `{pattern['file']}` | `{pattern['function']}()` | `{pattern['replacement']}()` |\n"
-    else:
-        guide += "✅ No se detectaron patrones SQLite incompatibles.\n"
-    
+
+    guide += _render_sqlite_section(model_analysis['sqlite_patterns'])
+
     guide += textwrap.dedent("""
-    
-    **Acción requerida:** Edita manualmente estos archivos reemplazando las funciones.
     
     ---
     
