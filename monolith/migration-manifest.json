@@ -1,11 +1,14 @@
 {
   "metadata": {
-    "analyzed_at": "2026-10-14T02:52:00.060349+00:00",
-    "monolith_path": "C:\\Users\\USUARIO\\Documents\\TG-MAESTRIA\\kiro-serverless-migration-skills\\monolith",
+    "analyzed_at": "2026-12-02T21:00:52.884131+00:00",
+    "monolith_path": "C:\\Users\\lsancheor\\Desktop\\docs\\maestria\\Proyecto-Grado\\kiro-serverless-migration-skills\\monolith",
     "total_endpoints": 29,
     "analyzer_version": "1.0.0",
     "skill_version": "1.0.0",
-    "warnings": []
+    "warnings": [
+      "Anti-patrón AP-in-memory-singleton detectado en servicio cache_service: Instancia única (singleton) o variable de módulo que almacena estado compartido en la memoria del proceso. Incompatible con el modelo de ejecución multi-instancia de AWS Lambda. Debe externalizarse a ElastiCache Redis, DynamoDB o un servicio gestionado.",
+      "Anti-patrón AP-in-memory-singleton detectado en servicio notificacion_service: Instancia única (singleton) o variable de módulo que almacena estado compartido en la memoria del proceso. Incompatible con el modelo de ejecución multi-instancia de AWS Lambda. Debe externalizarse a ElastiCache Redis, DynamoDB o un servicio gestionado."
+    ]
   },
   "summary": {
     "total_endpoints": 29,

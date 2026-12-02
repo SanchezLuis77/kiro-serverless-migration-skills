@@ -2607,6 +2607,43 @@ def _run_analysis(args) -> None:
         if total_aps > 0:
             print(f"  ⚠ {module_name}: {total_aps} anti-patrón(es) detectado(s)", file=sys.stderr)
 
+    # === Paso 4b: Analizar anti-patrones en archivos de servicios ===
+    # Los archivos *_service.py pueden contener singletons u otros anti-patrones
+    # que no están en routes.py pero son relevantes para la migración
+    print("🔬 Analizando archivos de servicios...", file=sys.stderr)
+    service_files = list(monolith_path.rglob("*_service.py"))
+    
+    if service_files:
+        print(f"  Encontrados {len(service_files)} archivo(s) de servicio", file=sys.stderr)
+        
+        for service_file in service_files:
+            service_name = service_file.stem  # e.g., "cache_service"
+            
+            try:
+                with service_file.open("r", encoding="utf-8") as f:
+                    source = f.read()
+                service_tree = ast.parse(source, filename=str(service_file))
+                
+                # Ejecutar detectores de nivel de módulo
+                registry = AntiPatternRegistry()
+                # Usar lista vacía de endpoints ya que los servicios no tienen rutas HTTP
+                service_result = registry.analyze_module(service_tree, [], service_name)
+                
+                # Si se encontraron anti-patrones en el servicio, reportarlos
+                if service_result.module_antipatterns:
+                    print(f"  ⚠ {service_name}: {len(service_result.module_antipatterns)} anti-patrón(es) detectado(s)", file=sys.stderr)
+                    
+                    # Agregar los hallazgos de servicios a all_warnings para incluirlos en el manifiesto
+                    for ap in service_result.module_antipatterns:
+                        all_warnings.append(
+                            f"Anti-patrón {ap.code} detectado en servicio {service_name}: {ap.description}"
+                        )
+                        
+            except (OSError, SyntaxError) as exc:
+                all_warnings.append(
+                    f"No se pudo analizar el servicio '{service_name}': {exc}"
+                )
+
     # === Paso 5: Construir y escribir el manifiesto ===
     print("📦 Construyendo migration-manifest.json...", file=sys.stderr)
 
