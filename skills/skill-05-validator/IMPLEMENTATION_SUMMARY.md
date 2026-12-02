@@ -255,7 +255,7 @@ percentage = (covered_endpoints / total_endpoints) * 100
 |--------|----------|-------------------|
 | GAP-01 | template-rds.yaml | `DBProxy` |
 | GAP-02 | template-s3.yaml | `AWS::S3::Bucket` |
-| GAP-03 | template-dynamodb.yaml | `AWS::DynamoDB::Table` |
+| GAP-03 | template-authorizer.yaml | `AWS::DynamoDB::Table` |
 
 **Implementación:**
 ```python

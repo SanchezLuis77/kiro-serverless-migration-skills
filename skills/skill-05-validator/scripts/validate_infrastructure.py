@@ -61,7 +61,8 @@ EXPECTED_TEMPLATES = {
     "skill-03": [
         "serverless-output/strangler/template-api-gateway.yaml",
         "serverless-output/strangler/template-authorizer.yaml",
-        "serverless-output/strangler/template-dynamodb.yaml",
+        # La tabla DynamoDB del token blacklist (GAP-03) la genera el Skill 03
+        # dentro de template-authorizer.yaml; no existe un template-dynamodb.yaml.
     ],
     "skill-04": [
         "serverless-output/uploads/template-s3.yaml",
@@ -72,7 +73,7 @@ EXPECTED_TEMPLATES = {
 # Código Lambda esperado
 EXPECTED_LAMBDA_CODE = {
     "skill-03": [
-        "serverless-output/strangler/authorizer-function/lambda_function.py",
+        "serverless-output/strangler/authorizer/lambda_function.py",
     ],
     "skill-04": [
         "serverless-output/uploads/presigned-function/lambda_function.py",
@@ -96,7 +97,7 @@ CRITICAL_GAPS = {
     "GAP-03": {
         "description": "Token blacklist in-memory",
         "resolution": "DynamoDB TTL",
-        "template": "template-dynamodb.yaml",
+        "template": "template-authorizer.yaml",
         "keyword": "AWS::DynamoDB::Table"
     },
 }
@@ -613,7 +614,7 @@ cd serverless-output/strangler
 
 # Deploy DynamoDB
 aws cloudformation deploy \\
-  --template-file template-dynamodb.yaml \\
+  --template-file template-authorizer.yaml \\
   --stack-name migration-dynamodb-stack
 
 # Build and deploy Lambda Authorizer + API Gateway

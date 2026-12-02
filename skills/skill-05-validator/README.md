@@ -152,8 +152,7 @@ Verifica que existen los siguientes archivos:
 **Skill 03 (Strangler Fig):**
 - `serverless-output/strangler/template-api-gateway.yaml`
 - `serverless-output/strangler/template-authorizer.yaml`
-- `serverless-output/strangler/template-dynamodb.yaml`
-- `serverless-output/strangler/authorizer-function/lambda_function.py`
+- `serverless-output/strangler/authorizer/lambda_function.py`
 
 **Skill 04 (Uploads):**
 - `serverless-output/uploads/template-s3.yaml`
@@ -197,7 +196,7 @@ coverage_percentage = (covered_endpoints / total_endpoints) * 100
 |--------|--------------|--------------|
 | GAP-01 | RDS Proxy | Busca `DBProxy` en `template-rds.yaml` |
 | GAP-02 | S3 bucket | Busca `AWS::S3::Bucket` en `template-s3.yaml` |
-| GAP-03 | DynamoDB TTL | Busca `AWS::DynamoDB::Table` en `template-dynamodb.yaml` |
+| GAP-03 | DynamoDB TTL | Busca `AWS::DynamoDB::Table` en `template-authorizer.yaml` |
 
 ---
 

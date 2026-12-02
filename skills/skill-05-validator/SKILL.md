@@ -85,7 +85,6 @@ Presenta la siguiente información de forma estructurada:
    - Skill 03 (Strangler Fig): 3 templates
      - ✅ template-api-gateway.yaml
      - ✅ template-authorizer.yaml
-     - ✅ template-dynamodb.yaml
    - Skill 04 (Uploads): 2 templates
      - ✅ template-s3.yaml
      - ✅ template-presigned-lambda.yaml
@@ -196,8 +195,7 @@ EXPECTED_FILES = [
     'serverless-output/persistence/template-rds.yaml',
     'serverless-output/strangler/template-api-gateway.yaml',
     'serverless-output/strangler/template-authorizer.yaml',
-    'serverless-output/strangler/template-dynamodb.yaml',
-    'serverless-output/strangler/authorizer-function/lambda_function.py',
+    'serverless-output/strangler/authorizer/lambda_function.py',
     'serverless-output/uploads/template-s3.yaml',
     'serverless-output/uploads/template-presigned-lambda.yaml',
     'serverless-output/uploads/presigned-function/lambda_function.py',
@@ -239,7 +237,7 @@ coverage_percentage = (covered_endpoints / total_endpoints) * 100
 GAPS_TO_INFRASTRUCTURE = {
     'GAP-01': 'RDS Proxy in template-rds.yaml',
     'GAP-02': 'S3 bucket in template-s3.yaml',
-    'GAP-03': 'DynamoDB table in template-dynamodb.yaml'
+    'GAP-03': 'DynamoDB table in template-authorizer.yaml'
 }
 ```
 
@@ -309,7 +307,7 @@ El validador genera un checklist interactivo:
 - [ ] Verificar RDS Proxy endpoint
 
 ### Fase 2: Strangler Fig
-- [ ] Deploy template-dynamodb.yaml (token blacklist)
+- [ ] Deploy template-authorizer.yaml (Lambda Authorizer + DynamoDB token blacklist)
 - [ ] Verificar DynamoDB table creada
 - [ ] Deploy template-authorizer.yaml (Lambda Authorizer)
 - [ ] Verificar Lambda Authorizer ARN
@@ -341,7 +339,7 @@ El validador genera un checklist interactivo:
 |--------|-------------|--------------|----------|
 | GAP-01 | Connection pooling | RDS Proxy | template-rds.yaml |
 | GAP-02 | Local filesystem | S3 presigned URLs | template-s3.yaml |
-| GAP-03 | Token blacklist in-memory | DynamoDB TTL | template-dynamodb.yaml |
+| GAP-03 | Token blacklist in-memory | DynamoDB TTL | template-authorizer.yaml |
 
 ### Gaps No Críticos Pendientes
 
