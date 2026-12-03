@@ -80,7 +80,7 @@ class ManifestLoader:
             raise FileNotFoundError(f"Manifest not found: {self.manifest_path}")
 
         try:
-            with open(self.manifest_path, 'r', encoding='utf-8') as f:
+            with open(self.manifest_path, 'r', encoding='utf-8-sig') as f:
                 manifest = json.load(f)
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON in manifest: {exc}")

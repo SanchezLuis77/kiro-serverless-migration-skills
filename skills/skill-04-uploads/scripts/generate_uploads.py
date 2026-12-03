@@ -101,7 +101,7 @@ class ManifestLoader:
                 f"   Ejecuta primero: python skills/skill-01-analyzer/scripts/analyze_monolith.py"
             )
 
-        with open(self.manifest_path, "r", encoding="utf-8") as f:
+        with open(self.manifest_path, "r", encoding="utf-8-sig") as f:
             manifest = json.load(f)
 
         # Validar estructura básica
