@@ -43,6 +43,13 @@ from pathlib import Path
 from typing import Dict, List, Any, Optional
 from datetime import datetime
 
+# Los Skills imprimen emojis. Con la codificación por defecto de una consola de Windows
+# (cp1252) o de una tubería, print() lanzaría UnicodeEncodeError y abortaría la generación.
+# errors="replace" garantiza que la salida nunca detenga el Skill.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(errors="replace")
+
 # ---------------------------------------------------------------------------
 # Constantes globales
 # ---------------------------------------------------------------------------
