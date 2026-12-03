@@ -35,7 +35,6 @@ Resources:
               - 'https://localhost:3000'
               - 'https://tu-app.com'
             AllowedMethods:
-              - PUT
               - POST
             AllowedHeaders:
               - '*'

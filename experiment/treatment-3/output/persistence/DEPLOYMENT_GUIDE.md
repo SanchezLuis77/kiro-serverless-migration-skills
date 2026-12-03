@@ -1,6 +1,6 @@
 # Deployment Guide — Skill 02: Migrador de Persistencia
 
-**Generado:** 2026-11-17T16:22:13.471876
+**Generado:** 2026-12-03T16:42:22.243805
 **Base de datos:** taller_db
 **VPC CIDR:** 10.0.0.0/16
 **Skill Version:** 1.0.0
@@ -17,7 +17,7 @@ Este directorio contiene la infraestructura de persistencia serverless para tu a
 - **Secrets Manager** para credenciales seguras
 
 **Modelos migrados:** 5
-**Patrones SQLite detectados:** 0
+**Patrones SQLite detectados:** 1
 
 ---
 
@@ -255,5 +255,30 @@ aws ec2 describe-security-groups --group-ids <RDSSG>
 
 ## ⚠️ Patrones SQLite Detectados
 
-Los siguientes archivos usan funciones SQLite que NO son compatibles con PostgreSQL:
 
+Los siguientes usos de funciones SQLite NO son compatibles con PostgreSQL:
+
+| Archivo | Línea | Función SQLite | Reemplazo PostgreSQL |
+|---------|-------|----------------|----------------------|
+| `app/blueprints/reportes/routes.py` | 149 | `strftime()` | `to_char()` |
+
+**Nota:** los códigos de formato también cambian. `strftime('%Y-%m', col)` equivale a `to_char(col, 'YYYY-MM')`.
+
+**Acción requerida:** reescribe estas consultas antes de conectar la aplicación a Aurora PostgreSQL. El Skill solo las reporta; no modifica el código de la aplicación.
+
+
+---
+
+## 📚 Referencias
+
+- [Aurora Serverless v2 Pricing](https://aws.amazon.com/rds/aurora/pricing/)
+- [RDS Proxy Best Practices](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy-planning.html)
+- [Lambda VPC Configuration](https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html)
+- [PostgreSQL vs SQLite Functions](https://www.postgresql.org/docs/current/functions.html)
+
+---
+
+**Generado por:** Skill 02 — Migrador de Persistencia  
+**Autor:** Luis Gerardo Sánchez Ordóñez  
+**Proyecto:** Trabajo de Grado — Maestría en Ingeniería de Software  
+**Institución:** Pontificia Universidad Javeriana Cali

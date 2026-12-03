@@ -1,6 +1,6 @@
 # Guía de Migración — Uploads a S3
 
-**⚠️ BREAKING CHANGE:** El flujo de upload de archivos cambia de 1 paso (multipart/form-data) a 2 pasos (presigned URL + PUT directo a S3).
+**⚠️ BREAKING CHANGE:** El flujo de upload de archivos cambia de 1 paso (multipart/form-data al backend) a 3 pasos (pedir un POST firmado, subir directo a S3 con `multipart/form-data` y registrar el archivo).
 
 ---
 
@@ -41,27 +41,31 @@ console.log('Archivo subido:', result.url);
 
 ## Flujo DESPUÉS (serverless)
 
+El endpoint de URLs firmadas es `GET <ApiEndpoint>?filename=...`, donde `ApiEndpoint` es la salida
+del stack `upload-lambda-stack` (termina en `/upload-url`).
+
 ```javascript
-// Paso 1: Solicitar presigned URL
+// Paso 1: Solicitar un POST firmado
 const response1 = await fetch(
-  `/api/transacciones/123/adjunto/upload-url?filename=${encodeURIComponent(file.name)}`,
-  {
-    headers: { 'Authorization': `Bearer ${token}` }
-  }
+  `${UPLOAD_API_ENDPOINT}?filename=${encodeURIComponent(file.name)}&content_type=${encodeURIComponent(file.type)}`
 );
 
-const { upload_url, file_key, expires_in } = await response1.json();
+const { upload_url, fields, file_key } = await response1.json();
 
-// Paso 2: Upload directo a S3 (sin token, URL firmada)
+// Paso 2: Upload directo a S3 (multipart/form-data; sin token, la política va firmada)
+const formData = new FormData();
+for (const [name, value] of Object.entries(fields)) {
+  formData.append(name, value);
+}
+// S3 ignora todo lo que venga después del campo "file": debe ir al final.
+formData.append('file', file);
+
 const response2 = await fetch(upload_url, {
-  method: 'PUT',
-  body: file,
-  headers: {
-    'Content-Type': file.type
-  }
+  method: 'POST',
+  body: formData
 });
 
-if (!response2.ok) {
+if (response2.status !== 204) {
   throw new Error('Error al subir archivo a S3');
 }
 
@@ -88,16 +92,18 @@ console.log('Archivo registrado en BD:', result);
 - ⚠️ Tres requests (más complejo)
 - ✅ NO consume bandwidth del backend
 - ✅ Sin timeouts (S3 maneja archivos grandes)
+- ✅ S3 rechaza en el servidor los archivos que superan el tamaño máximo (`content-length-range` de la política firmada)
 - ✅ Progress tracking con `xhr.upload.onprogress`
-- ✅ Más rápido (sin proxy)
 - ✅ Más escalable (S3 maneja millones de uploads concurrentes)
+
+**Importante:** el campo `Content-Type` incluido en `fields` debe enviarse tal cual; la política lo fija.
 
 ---
 
 ## Implementación con Progress Tracking
 
 ```javascript
-function uploadFileWithProgress(file, presignedUrl, onProgress) {
+function uploadFileWithProgress(file, uploadUrl, fields, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
 
@@ -109,9 +115,9 @@ function uploadFileWithProgress(file, presignedUrl, onProgress) {
       }
     });
 
-    // Configurar evento de completado
+    // S3 responde 204 No Content cuando acepta el archivo
     xhr.addEventListener('load', () => {
-      if (xhr.status === 200) {
+      if (xhr.status === 204) {
         resolve();
       } else {
         reject(new Error(`Upload falló: ${xhr.status}`));
@@ -123,15 +129,20 @@ function uploadFileWithProgress(file, presignedUrl, onProgress) {
       reject(new Error('Error de red al subir archivo'));
     });
 
+    const formData = new FormData();
+    for (const [name, value] of Object.entries(fields)) {
+      formData.append(name, value);
+    }
+    formData.append('file', file);
+
     // Enviar request
-    xhr.open('PUT', presignedUrl);
-    xhr.setRequestHeader('Content-Type', file.type);
-    xhr.send(file);
+    xhr.open('POST', uploadUrl);
+    xhr.send(formData);
   });
 }
 
 // Uso:
-await uploadFileWithProgress(file, upload_url, (progress) => {
+await uploadFileWithProgress(file, upload_url, fields, (progress) => {
   console.log(`Progreso: ${progress.toFixed(1)}%`);
   updateProgressBar(progress);
 });
@@ -141,19 +152,19 @@ await uploadFileWithProgress(file, upload_url, (progress) => {
 
 ## Manejo de Errores
 
-### Error 403: URL expirada
+### Error 403: política expirada o rechazada
 
 ```javascript
-try {
-  await fetch(upload_url, { method: 'PUT', body: file });
-} catch (error) {
-  if (error.status === 403) {
-    // La URL expiró (5 minutos), solicitar una nueva
-    console.error('URL expirada, reintentando...');
-    // Volver al Paso 1
-  }
+const response = await fetch(upload_url, { method: 'POST', body: formData });
+if (response.status === 403) {
+  // La política expiró (5 minutos) o el archivo no cumple sus condiciones.
+  // Solicitar un POST firmado nuevo (volver al Paso 1).
 }
 ```
+
+### Error 400 de S3: archivo fuera de límites
+
+S3 responde 400 (`EntityTooLarge` / `EntityTooSmall`) si el archivo pesa más del máximo o está vacío.
 
 ### Error de tamaño de archivo
 
@@ -169,7 +180,7 @@ if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
 ### Error de extensión no permitida
 
 ```javascript
-const ALLOWED_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'docx'];
+const ALLOWED_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'docx', 'xlsx'];
 const extension = file.name.split('.').pop().toLowerCase();
 
 if (!ALLOWED_EXTENSIONS.includes(extension)) {
@@ -185,7 +196,7 @@ if (!ALLOWED_EXTENSIONS.includes(extension)) {
 Si no puedes cambiar el cliente inmediatamente:
 
 1. **Opción A: Mantener ambos flujos**
-   - Nuevo endpoint: `GET /adjunto/upload-url` (presigned)
+   - Nuevo endpoint: `GET <ApiEndpoint>/upload-url` (POST firmado)
    - Endpoint legacy: `POST /adjunto` (proxy a S3)
    - Migrar clientes gradualmente
 
@@ -198,7 +209,7 @@ Si no puedes cambiar el cliente inmediatamente:
 
 ## Checklist de Migración
 
-- [ ] Actualizar código del cliente para flujo de 3 pasos
+- [ ] Actualizar código del cliente para el flujo de 3 pasos (POST firmado a S3)
 - [ ] Implementar progress tracking (opcional)
 - [ ] Añadir validación de extensión en el frontend
 - [ ] Añadir validación de tamaño en el frontend
@@ -212,4 +223,4 @@ Si no puedes cambiar el cliente inmediatamente:
 ---
 
 **Autor:** Luis Gerardo Sánchez Ordóñez  
-**Fecha:** 2026-11-12
+**Fecha:** 2026-12-03

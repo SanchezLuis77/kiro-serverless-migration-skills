@@ -21,6 +21,11 @@ from pathlib import Path
 from typing import Dict, List, Any
 from datetime import datetime
 
+# El script imprime emojis: con la codificación por defecto de Windows (cp1252) abortaría.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(errors="replace")
+
 def analyze_templates(treatment_dir: Path) -> Dict[str, Any]:
     """
     Analiza templates CloudFormation en el directorio del tratamiento.

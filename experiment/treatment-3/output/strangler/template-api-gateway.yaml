@@ -33,13 +33,18 @@ Resources:
         - Key: ManagedBy
           Value: 'Skill-03-Strangler'
 
-  # Lambda Authorizer (referencia desde template-authorizer.yaml)
+  # Lambda Authorizer: la función se crea en template-authorizer.yaml y su ARN se
+  # importa (Export "${EnvironmentName}-AuthorizerFunctionArn"). Despliega ese stack primero.
   Authorizer:
     Type: AWS::ApiGateway::Authorizer
     Properties:
       Name: !Sub '${EnvironmentName}-jwt-authorizer'
       Type: TOKEN
-      AuthorizerUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerFunction.Arn}/invocations'
+      AuthorizerUri:
+        Fn::Sub:
+          - 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerArn}/invocations'
+          - AuthorizerArn:
+              Fn::ImportValue: !Sub '${EnvironmentName}-AuthorizerFunctionArn'
       AuthorizerResultTtlInSeconds: 300
       IdentitySource: method.request.header.Authorization
       RestApiId: !Ref RestAPI
@@ -159,7 +164,8 @@ Resources:
   AuthorizerInvokePermission:
     Type: AWS::Lambda::Permission
     Properties:
-      FunctionName: !GetAtt AuthorizerFunction.Arn
+      FunctionName:
+        Fn::ImportValue: !Sub '${EnvironmentName}-AuthorizerFunctionArn'
       Action: lambda:InvokeFunction
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestAPI}/*'

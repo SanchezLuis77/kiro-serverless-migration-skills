@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Lambda para generación de presigned URLs (S3 uploads).
+  Lambda para generación de presigned POST (S3 uploads).
   Generado por Skill 04 — Upload Migrator.
 
 Parameters:
@@ -48,7 +48,6 @@ Resources:
             - Effect: Allow
               Action:
                 - s3:PutObject
-                - s3:GetObject
               Resource:
                 Fn::Sub:
                   - '${BucketArn}/*'

@@ -1,0 +1,85 @@
+{
+  "timestamp": "2026-12-03T16:42:22.567475Z",
+  "status": "success",
+  "summary": {
+    "total_templates": 8,
+    "valid_templates": 8,
+    "warnings": 0,
+    "errors": 0
+  },
+  "templates": [
+    {
+      "path": "serverless-output\\persistence\\template-vpc.yaml",
+      "skill": "skill-02",
+      "status": "valid",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "path": "serverless-output\\persistence\\template-rds.yaml",
+      "skill": "skill-02",
+      "status": "valid",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "path": "serverless-output\\strangler\\template-api-gateway.yaml",
+      "skill": "skill-03",
+      "status": "valid",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "path": "serverless-output\\strangler\\template-authorizer.yaml",
+      "skill": "skill-03",
+      "status": "valid",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "path": "serverless-output\\uploads\\template-s3.yaml",
+      "skill": "skill-04",
+      "status": "valid",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "path": "serverless-output\\uploads\\template-presigned-lambda.yaml",
+      "skill": "skill-04",
+      "status": "valid",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "path": "serverless-output\\strangler\\authorizer\\lambda_function.py",
+      "skill": "skill-03",
+      "status": "valid",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "path": "serverless-output\\uploads\\presigned-function\\lambda_function.py",
+      "skill": "skill-04",
+      "status": "valid",
+      "warnings": [],
+      "errors": []
+    }
+  ],
+  "coverage": {
+    "total_endpoints": 29,
+    "covered_endpoints": 29,
+    "percentage": 100.0
+  },
+  "gaps": {
+    "total": 14,
+    "resolved": 3,
+    "pending": 11,
+    "critical_resolved": [
+      "GAP-01",
+      "GAP-02",
+      "GAP-03"
+    ],
+    "critical_pending": []
+  },
+  "deployment_ready": true
+}

@@ -1,6 +1,6 @@
 # Deployment Guide — Skill 03: Orquestador Strangler Fig
 
-**Generado:** 2026-11-17T16:22:24.923271
+**Generado:** 2026-12-03T16:42:22.351337
 **API Stage:** prod
 **Total fases:** 6
 **Skill Version:** 1.0.0
@@ -28,11 +28,17 @@ Este directorio contiene la infraestructura de orquestación Strangler Fig:
 
 ⚠️ **CRÍTICO:** El JWT secret DEBE ser el MISMO que usa el monolito Flask.
 
+Exporta el secreto del monolito en tu terminal (no lo escribas en archivos ni en el historial
+de comandos compartido) y guárdalo cifrado en SSM:
+
 ```bash
+export JWT_SECRET_KEY='<el mismo valor que usa el monolito Flask>'
+
 aws ssm put-parameter \
   --name /taller/jwt-secret \
-  --value "P3HQrPR2kF_YXMsL89RRTosMEJRGQ9ckKVoIk3OHPvE" \
+  --value "$JWT_SECRET_KEY" \
   --type SecureString \
+  --overwrite \
   --description "JWT secret key para Authorizer" \
   --region us-east-1
 ```
@@ -50,11 +56,20 @@ aws cloudformation deploy \
   --capabilities CAPABILITY_IAM \
   --parameter-overrides \
       EnvironmentName=taller \
-      JWTSecretKey=P3HQrPR2kF_YXMsL89RRTosMEJRGQ9ckKVoIk3OHPvE \
+      JWTSecretKey=$(aws ssm get-parameter --name /taller/jwt-secret --with-decryption \
+        --query Parameter.Value --output text --region us-east-1) \
   --region us-east-1
 ```
 
 **Tiempo estimado:** 2-3 minutos
+
+**Contrato de la lista negra (logout):** la aplicación migrada debe registrar el token revocado en
+la tabla `taller-token-blacklist` con exactamente estos atributos, o el authorizer no lo verá:
+
+| Atributo | Tipo | Contenido |
+|---|---|---|
+| `token_jti` | String (clave de partición) | claim `jti` del token |
+| `expires_at` | Number (TTL) | expiración del token en segundos desde epoch |
 
 ### Paso 3: Desplegar API Gateway (después de Authorizer)
 

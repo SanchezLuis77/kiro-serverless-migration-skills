@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "analyzed_at": "2026-10-14T02:52:00.060349+00:00",
-    "monolith_path": "C:\\Users\\USUARIO\\Documents\\TG-MAESTRIA\\kiro-serverless-migration-skills\\monolith",
+    "analyzed_at": "2026-12-03T16:42:22.100781+00:00",
+    "monolith_path": "monolith",
     "total_endpoints": 29,
     "analyzer_version": "1.0.0",
     "skill_version": "1.0.0",
@@ -9,14 +9,19 @@
   },
   "summary": {
     "total_endpoints": 29,
-    "lambda_candidates": 29,
+    "lambda_candidates": 28,
     "fargate_candidates": 0,
     "app_runner_candidates": 0,
-    "requires_transformation": 0,
-    "critical_blockers": 0,
+    "requires_transformation": 1,
+    "critical_blockers": 1,
     "anti_pattern_summary": {
       "AP-token-blacklist": 5,
-      "AP-cross-blueprint": 12
+      "AP-session-flask": 2,
+      "AP-cross-blueprint": 12,
+      "AP-order-num-ts": 2,
+      "AP-local-filesystem": 1,
+      "AP-strftime-sqlite": 1,
+      "AP-in-memory-singleton": 2
     }
   },
   "modules": [
@@ -59,6 +64,15 @@
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
+              "code": "AP-session-flask",
+              "description": "Uso de session[...] de Flask como mecanismo de autenticación complementario al JWT. La sesión de Flask es incompatible con el modelo stateless de AWS Lambda y debe eliminarse.",
+              "gap_ids": [
+                "GAP-06"
+              ],
+              "severity": "medium",
+              "location": "función 'login()'"
+            },
+            {
               "code": "AP-token-blacklist",
               "description": "Lista negra de tokens JWT almacenada en un set() en memoria del proceso. Con semántica fail-open: incompatible con el modelo multi-instancia de Lambda. Debe externalizarse a Amazon DynamoDB con atributo TTL.",
               "gap_ids": [
@@ -100,6 +114,15 @@
           "migration_complexity": "medium",
           "requires_architectural_transformation": false,
           "anti_patterns": [
+            {
+              "code": "AP-session-flask",
+              "description": "Uso de session[...] de Flask como mecanismo de autenticación complementario al JWT. La sesión de Flask es incompatible con el modelo stateless de AWS Lambda y debe eliminarse.",
+              "gap_ids": [
+                "GAP-06"
+              ],
+              "severity": "medium",
+              "location": "función 'logout()'"
+            },
             {
               "code": "AP-token-blacklist",
               "description": "Lista negra de tokens JWT almacenada en un set() en memoria del proceso. Con semántica fail-open: incompatible con el modelo multi-instancia de Lambda. Debe externalizarse a Amazon DynamoDB con atributo TTL.",
@@ -380,6 +403,15 @@
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
+              "code": "AP-order-num-ts",
+              "description": "Generación de identificadores únicos basada en datetime.utcnow() y formateo de cadena. Susceptible a colisiones bajo concurrencia; debe reemplazarse por uuid.uuid4() o un contador atómico.",
+              "gap_ids": [
+                "GAP-14"
+              ],
+              "severity": "medium",
+              "location": "función 'cambiar_estado_orden()'"
+            },
+            {
               "code": "AP-cross-blueprint",
               "description": "Importación directa desde el módulo routes.py de otro blueprint, generando acoplamiento lateral incompatible con la arquitectura de funciones Lambda independientes. Debe resolverse mediante una Lambda Layer compartida.",
               "gap_ids": [],
@@ -395,9 +427,18 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
-          "migration_complexity": "high",
-          "requires_architectural_transformation": false,
+          "migration_complexity": "very_high",
+          "requires_architectural_transformation": true,
           "anti_patterns": [
+            {
+              "code": "AP-local-filesystem",
+              "description": "Almacenamiento de archivos en el sistema de archivos local del servidor. Incompatible con el almacenamiento efímero de AWS Lambda. Requiere migración a Amazon S3 con flujo de presigned URL.",
+              "gap_ids": [
+                "GAP-02"
+              ],
+              "severity": "critical",
+              "location": "función 'subir_adjunto()'"
+            },
             {
               "code": "AP-cross-blueprint",
               "description": "Importación directa desde el módulo routes.py de otro blueprint, generando acoplamiento lateral incompatible con la arquitectura de funciones Lambda independientes. Debe resolverse mediante una Lambda Layer compartida.",
@@ -466,6 +507,24 @@
           "migration_complexity": "high",
           "requires_architectural_transformation": false,
           "anti_patterns": [
+            {
+              "code": "AP-strftime-sqlite",
+              "description": "Uso de func.strftime() de SQLAlchemy, función exclusiva del dialecto SQLite incompatible con PostgreSQL/Aurora. Requiere traducción a func.to_char() o func.date_trunc().",
+              "gap_ids": [
+                "GAP-04"
+              ],
+              "severity": "high",
+              "location": "función 'reporte_ingresos()'"
+            },
+            {
+              "code": "AP-order-num-ts",
+              "description": "Generación de identificadores únicos basada en datetime.utcnow() y formateo de cadena. Susceptible a colisiones bajo concurrencia; debe reemplazarse por uuid.uuid4() o un contador atómico.",
+              "gap_ids": [
+                "GAP-14"
+              ],
+              "severity": "medium",
+              "location": "función 'reporte_ingresos()'"
+            },
             {
               "code": "AP-cross-blueprint",
               "description": "Importación directa desde el módulo routes.py de otro blueprint, generando acoplamiento lateral incompatible con la arquitectura de funciones Lambda independientes. Debe resolverse mediante una Lambda Layer compartida.",
@@ -599,6 +658,34 @@
       "prerequisites": [
         "Completar Fase 4",
         "Autorizador Lambda desplegado (Fase 2)"
+      ]
+    }
+  ],
+  "services": [
+    {
+      "name": "cache_service",
+      "file": "app/services/cache_service.py",
+      "anti_patterns": [
+        {
+          "code": "AP-in-memory-singleton",
+          "description": "Instancia única (singleton) o variable de módulo que almacena estado compartido en la memoria del proceso. Incompatible con el modelo de ejecución multi-instancia de AWS Lambda. Debe externalizarse a ElastiCache Redis, DynamoDB o un servicio gestionado.",
+          "gap_ids": [],
+          "severity": "medium",
+          "location": "clase singleton con __new__ y _instancia en módulo 'cache_service'"
+        }
+      ]
+    },
+    {
+      "name": "notificacion_service",
+      "file": "app/services/notificacion_service.py",
+      "anti_patterns": [
+        {
+          "code": "AP-in-memory-singleton",
+          "description": "Instancia única (singleton) o variable de módulo que almacena estado compartido en la memoria del proceso. Incompatible con el modelo de ejecución multi-instancia de AWS Lambda. Debe externalizarse a ElastiCache Redis, DynamoDB o un servicio gestionado.",
+          "gap_ids": [],
+          "severity": "medium",
+          "location": "clase singleton con __new__ y _instancia en módulo 'notificacion_service'"
+        }
       ]
     }
   ]

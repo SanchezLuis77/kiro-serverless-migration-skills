@@ -69,7 +69,7 @@ API_URL=$(aws cloudformation describe-stacks \
 
 echo "API Endpoint: $API_URL"
 
-# Test: solicitar presigned URL
+# Test: solicitar un POST firmado
 curl "$API_URL?filename=test.pdf"
 ```
 
@@ -78,7 +78,7 @@ curl "$API_URL?filename=test.pdf"
 ## Paso 3 — Probar Upload End-to-End
 
 ```bash
-# 1. Solicitar presigned URL
+# 1. Solicitar un POST firmado
 RESPONSE=$(curl -s "$API_URL?filename=test.pdf")
 UPLOAD_URL=$(echo $RESPONSE | jq -r '.upload_url')
 FILE_KEY=$(echo $RESPONSE | jq -r '.file_key')
@@ -86,13 +86,17 @@ FILE_KEY=$(echo $RESPONSE | jq -r '.file_key')
 echo "Upload URL: $UPLOAD_URL"
 echo "File Key: $FILE_KEY"
 
-# 2. Subir archivo usando la URL
-curl -X PUT "$UPLOAD_URL" \
-  --upload-file test.pdf \
-  -H "Content-Type: application/pdf"
+# 2. Subir el archivo: cada campo de la política va como -F, y "file" va AL FINAL
+FIELDS=$(echo $RESPONSE | jq -r '.fields | to_entries[] | "-F \(.key)=\(.value)"')
+curl -X POST "$UPLOAD_URL" $FIELDS -F "file=@test.pdf;type=application/pdf"
+# Esperado: HTTP 204 (sin cuerpo)
 
 # 3. Verificar que el archivo está en S3
 aws s3 ls s3://taller-uploads-0ae08399-dev/$FILE_KEY
+
+# 4. Comprobar que S3 rechaza un archivo demasiado grande (debe responder 400 EntityTooLarge)
+head -c $(( 16 * 1024 * 1024 + 1 )) /dev/zero > grande.pdf
+curl -X POST "$UPLOAD_URL" $FIELDS -F "file=@grande.pdf;type=application/pdf"
 ```
 
 ---
@@ -135,7 +139,7 @@ sam logs --stack-name upload-lambda-stack --filter "ERROR"
 ### Métricas de S3
 
 ```bash
-# Número de requests PUT
+# Número de objetos en el bucket
 aws cloudwatch get-metric-statistics \
   --namespace AWS/S3 \
   --metric-name NumberOfObjects \
@@ -164,7 +168,7 @@ aws cloudwatch get-metric-statistics \
 
 ### Error: "Access Denied" al subir a presigned URL
 
-**Causa:** IAM policy de Lambda no permite `s3:PutObject`
+**Causa:** IAM policy de Lambda no permite `s3:PutObject` (la política firmada se ejecuta con los permisos de la Lambda)
 
 **Solución:**
 ```bash
@@ -189,14 +193,14 @@ aws s3api put-bucket-cors \
   --cors-configuration file://cors.json
 ```
 
-### Error: "SignatureDoesNotMatch" en presigned URL
+### Error: "AccessDenied" o "SignatureDoesNotMatch" al subir con el POST firmado
 
-**Causa:** Cliente modificó la URL o headers
+**Causa:** Cliente modificó los campos de la política, cambió el `Content-Type` o envió `file` antes que el resto de campos
 
 **Solución:**
-- NO modificar la URL retornada por Lambda
-- Usar exactamente el `Content-Type` indicado
-- La URL expira en 5 minutos
+- Enviar TODOS los campos de `fields` sin modificarlos
+- Agregar el campo `file` al final del formulario
+- La política expira en 5 minutos: pide una nueva si ya pasó el tiempo
 
 ---
 
@@ -216,4 +220,4 @@ aws cloudformation delete-stack --stack-name upload-s3-stack
 ---
 
 **Autor:** Luis Gerardo Sánchez Ordóñez  
-**Fecha:** 2026-11-12
+**Fecha:** 2026-12-03
