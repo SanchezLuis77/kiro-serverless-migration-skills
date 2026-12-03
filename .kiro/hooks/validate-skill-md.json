@@ -4,10 +4,12 @@
   "description": "Verifica que cada SKILL.md creado o editado cumpla con el estándar agentskills.io",
   "when": {
     "type": "fileEdited",
-    "patterns": ["skills/**/SKILL.md"]
+    "patterns": [
+      "skills/**/SKILL.md"
+    ]
   },
   "then": {
     "type": "askAgent",
-    "prompt": "Se modificó un archivo SKILL.md en skills/. Verifica que cumpla el estándar agentskills.io: (1) tiene front-matter YAML con name, version, description, author, tags y triggers, (2) tiene secciones 'Cuándo activar este Skill' e 'Instrucciones para el agente', (3) las instrucciones son claras y accionables para Kiro, (4) los triggers en español e inglés cubren los casos de uso principales. Si hay problemas, corrígelos."
+    "prompt": "Se modificó un archivo SKILL.md en skills/. Verifica que cumpla el estándar agentskills.io y la documentación de Kiro: (1) el front-matter YAML tiene SOLO estos campos: name (igual al nombre de la carpeta, minúsculas, números y guiones), description (máx. 1024 caracteres, qué hace el Skill y cuándo usarlo, con las frases que lo activan en español e inglés) y opcionalmente license, compatibility, metadata y allowed-tools; version, author y tags van dentro de metadata, con valores de texto; NO uses campos propios como triggers o tags en el nivel superior; (2) tiene secciones 'Cuándo activar este Skill' e 'Instrucciones para el agente'; (3) los comandos usan <SKILL_DIR>/scripts/... (ruta relativa al Skill) y no skills/skill-XX-.../; (4) tiene menos de 500 líneas. Comprueba con: python -m pytest skills/_test_support/test_skill_format.py. Si hay problemas, corrígelos."
   }
 }

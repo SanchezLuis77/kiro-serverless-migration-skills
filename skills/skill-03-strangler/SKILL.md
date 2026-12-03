@@ -1,16 +1,10 @@
 ---
-name: "strangler-fig-orchestrator"
-version: "1.0.0"
-description: "Genera la infraestructura de orquestación Strangler Fig (API Gateway + Lambda Authorizer + DynamoDB token blacklist) para gestionar la coexistencia entre el monolito Flask y las funciones Lambda migradas, consumiendo el migration-manifest.json del Skill 01."
-author: "Luis Gerardo Sánchez Ordóñez"
-tags: ["aws", "serverless", "api-gateway", "strangler-fig", "lambda-authorizer", "jwt", "dynamodb"]
-triggers:
-  - "generar api gateway"
-  - "orquestador strangler fig"
-  - "migrar gradualmente"
-  - "coexistencia monolito lambda"
-  - "generate api gateway"
-  - "strangler fig pattern"
+name: skill-03-strangler
+description: "Genera la infraestructura de orquestación Strangler Fig (API Gateway + Lambda Authorizer + DynamoDB token blacklist) para gestionar la coexistencia entre el monolito Flask y las funciones Lambda migradas, consumiendo el migration-manifest.json del Skill 01. Úsalo cuando el usuario pida: \"generar api gateway\", \"orquestador strangler fig\", \"migrar gradualmente\", \"coexistencia monolito lambda\", \"generate api gateway\", \"strangler fig pattern\"."
+metadata:
+  version: "1.0.0"
+  author: "Luis Gerardo Sánchez Ordóñez"
+  tags: "aws, serverless, api-gateway, strangler-fig, lambda-authorizer, jwt, dynamodb"
 ---
 
 # Skill 03 — Orquestador Strangler Fig
@@ -32,6 +26,9 @@ Activa este Skill cuando el desarrollador necesite alguna de las siguientes acci
 ---
 
 ## Instrucciones para el agente
+
+> **Rutas:** `<SKILL_DIR>` es la carpeta donde está instalado este Skill (`.kiro/skills/skill-03-strangler/` en el workspace, o `~/.kiro/skills/skill-03-strangler/` si es global). Los comandos se ejecutan desde la raíz del proyecto del usuario.
+
 
 Sigue estos pasos en orden cuando se active el Skill:
 
@@ -59,7 +56,7 @@ Este Skill requiere que ejecutes primero:
 Ejecuta el script desde la raíz del workspace:
 
 ```bash
-python skills/skill-03-strangler/scripts/generate_strangler.py --manifest <ruta_manifest>
+python <SKILL_DIR>/scripts/generate_strangler.py --manifest <ruta_manifest>
 ```
 
 Parámetros opcionales:

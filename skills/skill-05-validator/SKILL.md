@@ -1,16 +1,10 @@
 ---
-name: "infrastructure-validator"
-version: "1.0.0"
-description: "Valida la completitud y correctitud de la infraestructura serverless generada por Skills 1-4. Genera reportes de validación, checklists de deployment readiness, y detecta gaps de cobertura antes del despliegue en AWS."
-author: "Luis Gerardo Sánchez Ordóñez"
-tags: ["aws", "validation", "cloudformation", "testing", "deployment-readiness", "gap-analysis"]
-triggers:
-  - "validar infraestructura"
-  - "verificar templates"
-  - "deployment readiness"
-  - "gap coverage"
-  - "validate infrastructure"
-  - "check templates"
+name: skill-05-validator
+description: "Valida la completitud y correctitud de la infraestructura serverless generada por Skills 1-4. Genera reportes de validación, checklists de deployment readiness, y detecta gaps de cobertura antes del despliegue en AWS. Úsalo cuando el usuario pida: \"validar infraestructura\", \"verificar templates\", \"deployment readiness\", \"gap coverage\", \"validate infrastructure\", \"check templates\"."
+metadata:
+  version: "1.0.0"
+  author: "Luis Gerardo Sánchez Ordóñez"
+  tags: "aws, validation, cloudformation, testing, deployment-readiness, gap-analysis"
 ---
 
 # Skill 05 — Validador de Infraestructura
@@ -32,6 +26,9 @@ Activa este Skill cuando el desarrollador necesite alguna de las siguientes acci
 
 ## Instrucciones para el agente
 
+> **Rutas:** `<SKILL_DIR>` es la carpeta donde está instalado este Skill (`.kiro/skills/skill-05-validator/` en el workspace, o `~/.kiro/skills/skill-05-validator/` si es global); `<SKILLS_DIR>` es la carpeta que contiene todos los Skills (el directorio padre de `<SKILL_DIR>`). Los comandos se ejecutan desde la raíz del proyecto del usuario.
+
+
 Sigue estos pasos en orden cuando se active el Skill:
 
 ### Paso 1 — Validar prerrequisitos
@@ -44,9 +41,9 @@ Verifica que existen los siguientes archivos:
 Si faltan archivos, informa al usuario:
 ```
 ❌ No se encontró serverless-output/
-   Ejecuta primero: python skills/skill-02-persistence/scripts/generate_persistence.py
-                    python skills/skill-03-strangler/scripts/generate_strangler.py
-                    python skills/skill-04-uploads/scripts/generate_uploads.py
+   Ejecuta primero: python <SKILLS_DIR>/skill-02-persistence/scripts/generate_persistence.py
+                    python <SKILLS_DIR>/skill-03-strangler/scripts/generate_strangler.py
+                    python <SKILLS_DIR>/skill-04-uploads/scripts/generate_uploads.py
 ```
 
 ### Paso 2 — Ejecutar el validador
@@ -54,7 +51,7 @@ Si faltan archivos, informa al usuario:
 Ejecuta el script desde la raíz del workspace:
 
 ```bash
-python skills/skill-05-validator/scripts/validate_infrastructure.py --manifest <ruta_manifest>
+python <SKILL_DIR>/scripts/validate_infrastructure.py --manifest <ruta_manifest>
 ```
 
 Parámetros opcionales:
@@ -150,7 +147,7 @@ Informa al usuario sobre las acciones recomendadas:
 1. **Leer validation-report.md** para ver los errores específicos
 2. **Regenerar el template problemático:**
    ```bash
-   python skills/skill-0X-<nombre>/scripts/generate_<nombre>.py --manifest <manifest>
+   python <SKILLS_DIR>/skill-0X-<nombre>/scripts/generate_<nombre>.py --manifest <manifest>
    ```
 3. **Volver a validar**
 ```
@@ -429,10 +426,10 @@ aws cloudformation detect-stack-drift --stack-name <stack>
 **Solución:**
 ```bash
 # Regenerar el template faltante
-python skills/skill-0X-<nombre>/scripts/generate_<nombre>.py --manifest <manifest>
+python <SKILLS_DIR>/skill-0X-<nombre>/scripts/generate_<nombre>.py --manifest <manifest>
 
 # Volver a validar
-python skills/skill-05-validator/scripts/validate_infrastructure.py --manifest <manifest>
+python <SKILL_DIR>/scripts/validate_infrastructure.py --manifest <manifest>
 ```
 
 ### Warning: "Output section missing"
@@ -460,7 +457,7 @@ Outputs:
 python -m py_compile serverless-output/uploads/presigned-function/lambda_function.py
 
 # Regenerar si es necesario
-python skills/skill-04-uploads/scripts/generate_uploads.py --manifest <manifest>
+python <SKILLS_DIR>/skill-04-uploads/scripts/generate_uploads.py --manifest <manifest>
 ```
 
 ---

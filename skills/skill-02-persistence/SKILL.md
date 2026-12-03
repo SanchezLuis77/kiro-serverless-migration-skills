@@ -1,17 +1,10 @@
 ---
-name: "persistence-migrator"
-version: "1.0.0"
-description: "Genera la infraestructura de persistencia serverless (RDS Aurora Serverless v2, VPC, RDS Proxy) y adapta los modelos SQLAlchemy del monolito a PostgreSQL, consumiendo el migration-manifest.json del Skill 01."
-author: "Luis Gerardo Sánchez Ordóñez"
-tags: ["aws", "serverless", "rds", "aurora", "postgresql", "vpc", "rds-proxy", "persistence"]
-triggers:
-  - "migrar persistencia"
-  - "generar base de datos"
-  - "crear RDS"
-  - "migrar a PostgreSQL"
-  - "configurar VPC"
-  - "migrate persistence"
-  - "generate database"
+name: skill-02-persistence
+description: "Genera la infraestructura de persistencia serverless (RDS Aurora Serverless v2, VPC, RDS Proxy) y adapta los modelos SQLAlchemy del monolito a PostgreSQL, consumiendo el migration-manifest.json del Skill 01. Úsalo cuando el usuario pida: \"migrar persistencia\", \"generar base de datos\", \"crear RDS\", \"migrar a PostgreSQL\", \"configurar VPC\", \"migrate persistence\", \"generate database\"."
+metadata:
+  version: "1.0.0"
+  author: "Luis Gerardo Sánchez Ordóñez"
+  tags: "aws, serverless, rds, aurora, postgresql, vpc, rds-proxy, persistence"
 ---
 
 # Skill 02 — Migrador de Persistencia
@@ -34,6 +27,9 @@ Activa este Skill cuando el desarrollador necesite alguna de las siguientes acci
 
 ## Instrucciones para el agente
 
+> **Rutas:** `<SKILL_DIR>` es la carpeta donde está instalado este Skill (`.kiro/skills/skill-02-persistence/` en el workspace, o `~/.kiro/skills/skill-02-persistence/` si es global). Los comandos se ejecutan desde la raíz del proyecto del usuario.
+
+
 Sigue estos pasos en orden cuando se active el Skill:
 
 ### Paso 1 — Validar prerrequisitos
@@ -55,7 +51,7 @@ Este Skill requiere que ejecutes primero el Skill 01 (Analizador de Monolito).
 Ejecuta el script desde la raíz del workspace:
 
 ```bash
-python skills/skill-02-persistence/scripts/generate_persistence.py --manifest <ruta_manifest> --monolith <ruta_monolito>
+python <SKILL_DIR>/scripts/generate_persistence.py --manifest <ruta_manifest> --monolith <ruta_monolito>
 ```
 
 Parámetros opcionales:

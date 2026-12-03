@@ -1,16 +1,10 @@
 ---
-name: "upload-migrator"
-version: "1.0.0"
-description: "Genera la infraestructura para migrar uploads de filesystem local a S3 con presigned URLs, resolviendo el anti-patrón AP-local-filesystem (GAP-02). Incluye Lambda para generación de URLs firmadas y guía de migración del cliente."
-author: "Luis Gerardo Sánchez Ordóñez"
-tags: ["aws", "serverless", "s3", "uploads", "presigned-url", "migration"]
-triggers:
-  - "migrar uploads"
-  - "generar s3"
-  - "presigned url"
-  - "subir archivos"
-  - "migrate uploads"
-  - "file uploads"
+name: skill-04-uploads
+description: "Genera la infraestructura para migrar uploads de filesystem local a S3 con presigned URLs, resolviendo el anti-patrón AP-local-filesystem (GAP-02). Incluye Lambda para generación de URLs firmadas y guía de migración del cliente. Úsalo cuando el usuario pida: \"migrar uploads\", \"generar s3\", \"presigned url\", \"subir archivos\", \"migrate uploads\", \"file uploads\"."
+metadata:
+  version: "1.0.0"
+  author: "Luis Gerardo Sánchez Ordóñez"
+  tags: "aws, serverless, s3, uploads, presigned-url, migration"
 ---
 
 # Skill 04 — Migrador de Uploads
@@ -30,6 +24,9 @@ Activa este Skill cuando el desarrollador necesite alguna de las siguientes acci
 ---
 
 ## Instrucciones para el agente
+
+> **Rutas:** `<SKILL_DIR>` es la carpeta donde está instalado este Skill (`.kiro/skills/skill-04-uploads/` en el workspace, o `~/.kiro/skills/skill-04-uploads/` si es global). Los comandos se ejecutan desde la raíz del proyecto del usuario.
+
 
 Sigue estos pasos en orden cuando se active el Skill:
 
@@ -52,7 +49,7 @@ Si no hay endpoints con uploads, informa al usuario:
 Ejecuta el script desde la raíz del workspace:
 
 ```bash
-python skills/skill-04-uploads/scripts/generate_uploads.py --manifest <ruta_manifest>
+python <SKILL_DIR>/scripts/generate_uploads.py --manifest <ruta_manifest>
 ```
 
 Parámetros opcionales:

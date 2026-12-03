@@ -14,27 +14,30 @@ skills/skill-XX-nombre/
 
 ### Formato SKILL.md obligatorio
 
+El frontmatter solo admite los campos que define el estándar. Los datos propios (versión, autor, etiquetas)
+van dentro de `metadata`, y los disparadores forman parte de la `description`, que es lo que Kiro usa para
+decidir cuándo activar el Skill. Se valida con `python -m pytest skills/_test_support/test_skill_format.py`.
+
 ```yaml
 ---
-name: "nombre-del-skill"
-version: "1.0.0"
-description: "Descripción concisa"
-author: "Luis Gerardo Sánchez Ordóñez"
-tags: ["aws", "serverless", "migration", "flask"]
-triggers:
-  - "migrar"
-  - "serverless"
-  - "lambda"
+name: skill-01-analyzer          # igual al nombre de la carpeta; minúsculas, números y guiones
+description: "Qué hace el Skill. Úsalo cuando el usuario pida: \"analizar monolito\", \"analyze monolith\"."
+metadata:                        # solo texto
+  version: "1.0.0"
+  author: "Luis Gerardo Sánchez Ordóñez"
+  tags: "aws, serverless, migration, flask"
 ---
-
 # [Nombre del Skill]
-
 ## Cuándo activar este Skill
 ...
-
 ## Instrucciones para el agente
-...
+> **Rutas:** `<SKILL_DIR>` es la carpeta donde está instalado este Skill ...
+python <SKILL_DIR>/scripts/<script>.py --manifest <ruta>
 ```
+
+Reglas: `name` debe coincidir con la carpeta; `description` entre 1 y 1024 caracteres; menos de 500 líneas;
+nunca usar rutas del repositorio (`skills/skill-XX-.../`) en los comandos, porque el Skill se instala en
+`.kiro/skills/<nombre>/` (workspace) o `~/.kiro/skills/<nombre>/` (global).
 
 ## Los 5 Skills — Responsabilidades y Gaps que Cierran
 

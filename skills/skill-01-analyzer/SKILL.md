@@ -1,17 +1,10 @@
 ---
-name: "monolith-analyzer"
-version: "1.0.0"
-description: "Analiza estáticamente un monolito Flask mediante AST y genera migration-manifest.json con la recomendación de destino AWS por endpoint, anti-patrones detectados y secuencia de migración Strangler Fig."
-author: "Luis Gerardo Sánchez Ordóñez"
-tags: ["aws", "serverless", "migration", "flask", "analyzer", "ast"]
-triggers:
-  - "analizar monolito"
-  - "migrar a serverless"
-  - "analizar flask"
-  - "generar manifiesto de migración"
-  - "detectar anti-patrones"
-  - "analyze monolith"
-  - "serverless migration"
+name: skill-01-analyzer
+description: "Analiza estáticamente un monolito Flask mediante AST y genera migration-manifest.json con la recomendación de destino AWS por endpoint, anti-patrones detectados y secuencia de migración Strangler Fig. Úsalo cuando el usuario pida: \"analizar monolito\", \"migrar a serverless\", \"analizar flask\", \"generar manifiesto de migración\", \"detectar anti-patrones\", \"analyze monolith\", \"serverless migration\"."
+metadata:
+  version: "1.0.0"
+  author: "Luis Gerardo Sánchez Ordóñez"
+  tags: "aws, serverless, migration, flask, analyzer, ast"
 ---
 
 # Skill 01 — Analizador de Monolito Flask
@@ -33,6 +26,9 @@ Activa este Skill cuando el desarrollador necesite alguna de las siguientes acci
 
 ## Instrucciones para el agente
 
+> **Rutas:** `<SKILL_DIR>` es la carpeta donde está instalado este Skill (`.kiro/skills/skill-01-analyzer/` en el workspace, o `~/.kiro/skills/skill-01-analyzer/` si es global). Los comandos se ejecutan desde la raíz del proyecto del usuario.
+
+
 Sigue estos pasos en orden cuando se active el Skill:
 
 ### Paso 1 — Localizar el directorio del monolito
@@ -48,13 +44,13 @@ Determina la ruta del directorio raíz del monolito Flask:
 Ejecuta el script desde la raíz del workspace:
 
 ```bash
-python skills/skill-01-analyzer/scripts/analyze_monolith.py --path <ruta_al_monolito>
+python <SKILL_DIR>/scripts/analyze_monolith.py --path <ruta_al_monolito>
 ```
 
 Si el usuario desea un destino personalizado para el manifiesto:
 
 ```bash
-python skills/skill-01-analyzer/scripts/analyze_monolith.py --path <ruta_al_monolito> --output <ruta_manifiesto.json>
+python <SKILL_DIR>/scripts/analyze_monolith.py --path <ruta_al_monolito> --output <ruta_manifiesto.json>
 ```
 
 Verifica que el proceso termina con código de salida `0`. Si termina con código `1`, el directorio no existe. Si termina con código `2`, no se encontraron blueprints Flask.
