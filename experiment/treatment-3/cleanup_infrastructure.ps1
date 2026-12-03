@@ -230,11 +230,14 @@ Write-Log ""
 Write-Log "PHASE 2: Deleting CloudFormation Stacks" "INFO"
 
 # Define deletion order (reverse of deployment order)
+# El stack del API importa los exports del authorizer (ARN de la función y de la tabla): CloudFormation
+# no deja borrar un stack cuyos exports están en uso, así que api-complete va ANTES que authorizer.
 $StacksToDelete = @(
+    "$ProjectPrefix-api-complete",
     "$ProjectPrefix-presigned-lambda",
-    "$ProjectPrefix-s3",
     "$ProjectPrefix-api-gateway",
     "$ProjectPrefix-authorizer",
+    "$ProjectPrefix-s3",
     "$ProjectPrefix-dynamodb",
     "$ProjectPrefix-rds",
     "$ProjectPrefix-vpc"
@@ -253,6 +256,20 @@ foreach ($StackName in $StacksToDelete) {
         Write-Log "Failed to delete stack: $StackName" "ERROR"
         $CleanupResults.Success = $false
     }
+}
+
+# =============================================================================
+# PHASE 2b: DELETE THE LAMBDA CODE BUCKET (created by redeploy_all.ps1, outside CloudFormation)
+# =============================================================================
+Write-Log ""
+Write-Log "PHASE 2b: Deleting Lambda code bucket(s)" "INFO"
+$CodeBuckets = (aws s3api list-buckets --region $Region | ConvertFrom-Json).Buckets | Where-Object { $_.Name -like "kiro-lambda-code-*" }
+foreach ($CodeBucket in $CodeBuckets) {
+    Write-Log "Found code bucket: $($CodeBucket.Name)" "INFO"
+    Empty-S3Bucket -BucketName $CodeBucket.Name
+    aws s3 rb "s3://$($CodeBucket.Name)" --region $Region 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Log "Deleted bucket: $($CodeBucket.Name)" "SUCCESS" }
+    else { Write-Log "Could not delete bucket: $($CodeBucket.Name)" "ERROR"; $CleanupResults.Success = $false }
 }
 
 # =============================================================================

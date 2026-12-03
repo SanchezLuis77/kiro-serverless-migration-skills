@@ -26,6 +26,7 @@ jobs:
 
     - name: Syntax check (all Skills)
       run: python -m compileall -q skills
+        python -m compileall -q -x 'monolith' experiment
 
     # La suite incluye: Skill 01 (análisis y manifiesto), Skill 02 (detección SQLite y guía),
     # Skills 03 y 04 (plantillas validadas con cfn-lint, ejecución del código Lambda generado),

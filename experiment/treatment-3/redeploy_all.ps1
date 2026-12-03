@@ -1,176 +1,193 @@
-# Script de Redespliegue Automático Completo
-# Tiempo estimado: 20 minutos
-# Costo: ~$5/día mientras esté activo
+<#
+.SYNOPSIS
+  Despliega T3 completo en AWS: VPC, S3, authorizer + DynamoDB, API Gateway y 5 Lambdas.
 
+.DESCRIPTION
+  Sustituye al script anterior, que:
+    - empaquetaba las Lambdas sin el paquete `shared/` ni sus dependencias (no podían arrancar),
+    - empaquetaba el authorizer sin PyJWT,
+    - desplegaba un API con AuthorizationType NONE (el authorizer no se usaba),
+    - dejaba el secreto JWT en su valor por defecto de texto plano.
+
+  NO despliega RDS/Aurora ni Redis (decisión de costo): los endpoints de negocio que usan la base
+  de datos NO funcionarán. Sí se pueden demostrar: el authorizer (JWT válido/ausente/manipulado/
+  revocado), el enrutamiento y los 3 endpoints públicos de catálogo hasta el punto en que tocan la base.
+
+  Costo estimado mientras esté activo: ~$1,5/día (NAT Gateway de la VPC). Elimina todo con
+  cleanup_infrastructure.ps1 al terminar.
+
+.PARAMETER DryRun
+  Construye y valida los paquetes y las plantillas SIN llamar a AWS. Úsalo primero.
+
+.PARAMETER SkipVpc
+  No despliega la VPC (las Lambdas no la usan; solo el Skill 02 la genera). Ahorra ~$33/mes de NAT.
+
+.EXAMPLE
+  $env:JWT_SECRET_KEY = '<el mismo secreto del monolito, 32+ caracteres>'
+  .\redeploy_all.ps1 -DryRun        # sin tocar AWS
+  .\redeploy_all.ps1                # despliega
+#>
 param(
-    [string]$Region = "us-east-1"
+    [string]$Region = "us-east-1",
+    [string]$ProjectPrefix = "kiro-migration",
+    [string]$EnvironmentName = "taller",
+    [switch]$DryRun,
+    [switch]$SkipVpc
 )
 
 $ErrorActionPreference = "Stop"
+Set-Location $PSScriptRoot
 
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "REDESPLIEGUE AUTOMÁTICO COMPLETO" -ForegroundColor Cyan
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "Tiempo estimado: 20 minutos" -ForegroundColor Yellow
-Write-Host "Región: $Region" -ForegroundColor Yellow
-Write-Host ""
+function Step($n, $total, $text) { Write-Host "`n[$n/$total] $text" -ForegroundColor Cyan }
+function Ok($text)   { Write-Host "  OK  $text" -ForegroundColor Green }
+function Info($text) { Write-Host "      $text" -ForegroundColor Gray }
+function Fail($text) { Write-Host "  ERROR  $text" -ForegroundColor Red; exit 1 }
 
-# Verificar credenciales AWS
-Write-Host "[1/7] Verificando credenciales AWS..." -ForegroundColor Cyan
-try {
-    $identity = aws sts get-caller-identity --region $Region | ConvertFrom-Json
-    Write-Host "✓ Cuenta AWS: $($identity.Account)" -ForegroundColor Green
-    Write-Host "✓ Usuario: $($identity.Arn)" -ForegroundColor Green
-} catch {
-    Write-Host "✗ Error: AWS CLI no configurado. Ejecuta 'aws configure'" -ForegroundColor Red
-    exit 1
+function Invoke-Aws {
+    # Ejecuta aws y falla si el código de salida no es 0 ($ErrorActionPreference no cubre programas nativos).
+    $out = & aws @args 2>&1
+    if ($LASTEXITCODE -ne 0) { Fail "aws $($args -join ' ') -> $out" }
+    return $out
 }
 
-# Crear bucket único para código Lambda
-Write-Host "`n[2/7] Creando bucket S3 para código Lambda..." -ForegroundColor Cyan
-$bucket = "kiro-lambda-code-$(Get-Random -Minimum 1000 -Maximum 9999)"
-aws s3 mb s3://$bucket --region $Region
-Write-Host "✓ Bucket creado: $bucket" -ForegroundColor Green
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host " DESPLIEGUE T3 $(if ($DryRun) { '(DRY RUN: no se llama a AWS)' })" -ForegroundColor Cyan
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host "Región: $Region | Prefijo: $ProjectPrefix | Ambiente: $EnvironmentName"
+Write-Host "Aviso: SIN RDS ni Redis. Los endpoints que usan la base de datos fallarán." -ForegroundColor Yellow
 
-# Empaquetar y subir Lambdas
-Write-Host "`n[3/7] Empaquetando y subiendo funciones Lambda..." -ForegroundColor Cyan
-$baseDir = "$PSScriptRoot\monolith\serverless_taller"
-$functions = @("auth", "clientes", "servicios", "transacciones", "reportes")
+$total = 8
 
-foreach ($func in $functions) {
-    $funcDir = "$baseDir\functions\$func"
-    $sharedDir = "$baseDir\shared"
-    $tempDir = "$env:TEMP\lambda_$func"
-    $zipFile = "$env:TEMP\$func.zip"
-    
-    if (Test-Path $tempDir) { Remove-Item $tempDir -Recurse -Force }
-    New-Item -ItemType Directory -Path $tempDir | Out-Null
-    
-    Copy-Item "$funcDir\handler.py" "$tempDir\" -Force
-    Copy-Item "$sharedDir\*" "$tempDir\" -Recurse -Force
-    
-    if (Test-Path $zipFile) { Remove-Item $zipFile -Force }
-    Compress-Archive -Path "$tempDir\*" -DestinationPath $zipFile -Force
-    aws s3 cp $zipFile s3://$bucket/$func.zip --region $Region
-    
-    Write-Host "  ✓ $func.zip" -ForegroundColor Green
-    Remove-Item $tempDir -Recurse -Force
+# ---------------------------------------------------------------------------
+Step 1 $total "Secreto JWT (nunca se escribe en archivos)"
+# ---------------------------------------------------------------------------
+$secret = $env:JWT_SECRET_KEY
+if (-not $secret) {
+    if ($DryRun) {
+        $secret = "x" * 32
+        Info "DryRun: se usa un valor ficticio; en un despliegue real se pide."
+    } else {
+        $secure = Read-Host "JWT secret (el MISMO que firma los tokens, 32+ caracteres)" -AsSecureString
+        $secret = [System.Net.NetworkCredential]::new("", $secure).Password
+    }
+}
+if ($secret.Length -lt 32) { Fail "El JWT secret debe tener al menos 32 caracteres." }
+if ($secret -match "change-in-production|jwt-secret-cambiar|kiro-migration-secret") {
+    Fail "El JWT secret es un valor de ejemplo conocido. Usa uno propio."
+}
+Ok "Secreto recibido ($($secret.Length) caracteres)"
+
+# ---------------------------------------------------------------------------
+Step 2 $total "Dependencias de desarrollo y regeneración de la plantilla del API"
+# ---------------------------------------------------------------------------
+& python -c "import cfnlint" 2>$null
+if ($LASTEXITCODE -ne 0) { Fail "Falta cfn-lint: python -m pip install -r ..\..\requirements-dev.txt" }
+& python build_api_template.py --check
+if ($LASTEXITCODE -ne 0) { Fail "deploy/template-api-complete.yaml está desactualizado: ejecuta python build_api_template.py" }
+Ok "Plantilla del API al día"
+
+# ---------------------------------------------------------------------------
+Step 3 $total "Validando plantillas con cfn-lint"
+# ---------------------------------------------------------------------------
+$templates = @(
+    "output\persistence\template-vpc.yaml",
+    "output\uploads\template-s3.yaml",
+    "deploy\template-authorizer-cf.yaml",
+    "deploy\template-api-complete.yaml"
+)
+foreach ($t in $templates) {
+    $json = & python -c "import sys; from cfnlint.runner import main; sys.argv=['cfn-lint', sys.argv[1], '--format', 'json']; main()" $t
+    $errors = @(($json | ConvertFrom-Json) | Where-Object { $_.Level -eq "Error" })
+    if ($errors.Count -gt 0) { Fail "$t tiene $($errors.Count) errores de cfn-lint: $($errors[0].Message)" }
+    Ok $t
 }
 
-# Empaquetar Authorizer
-$authDir = "$PSScriptRoot\output\strangler\authorizer"
-Compress-Archive -Path "$authDir\*" -DestinationPath "$env:TEMP\authorizer.zip" -Force
-aws s3 cp "$env:TEMP\authorizer.zip" s3://$bucket/authorizer.zip --region $Region
-Write-Host "  ✓ authorizer.zip" -ForegroundColor Green
+# ---------------------------------------------------------------------------
+Step 4 $total "Empaquetando Lambdas (shared/, dependencias para Linux, PyJWT en el authorizer)"
+# ---------------------------------------------------------------------------
+$zipDir = Join-Path $env:TEMP "t3-lambda-zips"
+if (Test-Path $zipDir) { Remove-Item $zipDir -Recurse -Force }
+& python package_lambdas.py --output $zipDir
+if ($LASTEXITCODE -ne 0) { Fail "package_lambdas.py falló" }
+$expected = @("auth", "clientes", "servicios", "transacciones", "reportes", "authorizer") | ForEach-Object { "$_.zip" }
+foreach ($z in $expected) { if (-not (Test-Path (Join-Path $zipDir $z))) { Fail "Falta $z" } }
+Ok "6 paquetes en $zipDir"
 
-# Desplegar VPC
-Write-Host "`n[4/7] Desplegando VPC (3-5 minutos)..." -ForegroundColor Cyan
-aws cloudformation create-stack `
-  --stack-name kiro-migration-vpc `
-  --template-body file://$PSScriptRoot/output/persistence/template-vpc.yaml `
-  --region $Region | Out-Null
-
-aws cloudformation wait stack-create-complete --stack-name kiro-migration-vpc --region $Region
-Write-Host "✓ VPC desplegada" -ForegroundColor Green
-
-# Obtener outputs de VPC
-$vpcStack = aws cloudformation describe-stacks --stack-name kiro-migration-vpc --region $Region | ConvertFrom-Json
-$vpcOutputs = @{}
-foreach ($output in $vpcStack.Stacks[0].Outputs) {
-    $vpcOutputs[$output.OutputKey] = $output.OutputValue
+if ($DryRun) {
+    Write-Host "`nDRY RUN completado: paquetes y plantillas válidos. No se creó nada en AWS." -ForegroundColor Green
+    exit 0
 }
 
-Write-Host "  VPC ID: $($vpcOutputs.VPCId)" -ForegroundColor Gray
-Write-Host "  Subnet 1: $($vpcOutputs.PrivateSubnet1Id)" -ForegroundColor Gray
-Write-Host "  Subnet 2: $($vpcOutputs.PrivateSubnet2Id)" -ForegroundColor Gray
+# ---------------------------------------------------------------------------
+Step 5 $total "Verificando credenciales AWS y subiendo el código"
+# ---------------------------------------------------------------------------
+$identity = (Invoke-Aws sts get-caller-identity --region $Region) | ConvertFrom-Json
+Ok "Cuenta $($identity.Account) | $($identity.Arn)"
+$bucket = "kiro-lambda-code-$($identity.Account)-$(Get-Random -Minimum 1000 -Maximum 9999)"
+Invoke-Aws s3 mb "s3://$bucket" --region $Region | Out-Null
+Set-Content -Path (Join-Path $PSScriptRoot "lambda_bucket_name.txt") -Value $bucket -NoNewline
+foreach ($z in $expected) { Invoke-Aws s3 cp (Join-Path $zipDir $z) "s3://$bucket/$z" --region $Region | Out-Null }
+Ok "Código subido a s3://$bucket"
 
-# Desplegar S3
-Write-Host "`n[5/7] Desplegando S3 (2 minutos)..." -ForegroundColor Cyan
-aws cloudformation create-stack `
-  --stack-name kiro-migration-s3 `
-  --template-body file://$PSScriptRoot/output/uploads/template-s3.yaml `
-  --region $Region | Out-Null
+function Deploy-Stack($name, $template, $params, $capabilities) {
+    $args = @("cloudformation", "create-stack", "--stack-name", $name, "--template-body", "file://$((Resolve-Path $template).Path -replace '\\','/')", "--region", $Region)
+    if ($params)       { $args += @("--parameters") + $params }
+    if ($capabilities) { $args += @("--capabilities", $capabilities) }
+    Invoke-Aws @args | Out-Null
+    & aws cloudformation wait stack-create-complete --stack-name $name --region $Region
+    if ($LASTEXITCODE -ne 0) {
+        $why = & aws cloudformation describe-stack-events --stack-name $name --region $Region --query "StackEvents[?ResourceStatus=='CREATE_FAILED'].[LogicalResourceId,ResourceStatusReason]" --output text 2>&1
+        Fail "Stack $name falló: $why"
+    }
+}
 
-aws cloudformation wait stack-create-complete --stack-name kiro-migration-s3 --region $Region
-Write-Host "✓ S3 desplegado" -ForegroundColor Green
+# ---------------------------------------------------------------------------
+Step 6 $total "VPC y bucket de adjuntos (Skills 02 y 04)"
+# ---------------------------------------------------------------------------
+if (-not $SkipVpc) {
+    Deploy-Stack "$ProjectPrefix-vpc" "output\persistence\template-vpc.yaml" $null $null
+    Ok "VPC"
+} else { Info "VPC omitida (-SkipVpc)" }
+Deploy-Stack "$ProjectPrefix-s3" "output\uploads\template-s3.yaml" $null $null
+$uploadsBucket = (Invoke-Aws cloudformation describe-stacks --stack-name "$ProjectPrefix-s3" --region $Region --query "Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue" --output text).Trim()
+Ok "S3: $uploadsBucket"
+# El template de las Lambdas añade "-*" al nombre para cubrir el sufijo de entorno; aquí se pasa sin sufijo.
+$uploadsPrefix = $uploadsBucket -replace "-(dev|staging|prod)$", ""
 
-# Desplegar Authorizer
-Write-Host "`n[6/7] Desplegando Authorizer + DynamoDB (3 minutos)..." -ForegroundColor Cyan
+# ---------------------------------------------------------------------------
+Step 7 $total "Authorizer + DynamoDB (Skill 03)"
+# ---------------------------------------------------------------------------
+Deploy-Stack "$ProjectPrefix-authorizer" "deploy\template-authorizer-cf.yaml" @(
+    "ParameterKey=EnvironmentName,ParameterValue=$EnvironmentName",
+    "ParameterKey=LambdaCodeBucket,ParameterValue=$bucket",
+    "ParameterKey=JWTSecretKey,ParameterValue=$secret"
+) "CAPABILITY_IAM"
+Ok "Authorizer + tabla de revocación"
 
-# Crear template con parámetro actualizado
-$authTemplate = Get-Content "$PSScriptRoot\deploy\template-authorizer-cf.yaml" -Raw
-$authTemplate = $authTemplate -replace "Default: 'kiro-lambda-code-2703'", "Default: '$bucket'"
-$authTemplate | Set-Content "$env:TEMP\template-authorizer-cf-temp.yaml"
+# ---------------------------------------------------------------------------
+Step 8 $total "API Gateway + 5 Lambdas (con el authorizer conectado)"
+# ---------------------------------------------------------------------------
+Deploy-Stack "$ProjectPrefix-api-complete" "deploy\template-api-complete.yaml" @(
+    "ParameterKey=EnvironmentName,ParameterValue=$EnvironmentName",
+    "ParameterKey=LambdaCodeBucket,ParameterValue=$bucket",
+    "ParameterKey=JWTSecretKey,ParameterValue=$secret",
+    "ParameterKey=UploadsBucketName,ParameterValue=$uploadsPrefix"
+) "CAPABILITY_IAM"
+$apiUrl = (Invoke-Aws cloudformation describe-stacks --stack-name "$ProjectPrefix-api-complete" --region $Region --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text).Trim()
+Ok "API: $apiUrl"
 
-aws cloudformation create-stack `
-  --stack-name kiro-migration-authorizer `
-  --template-body file://$env:TEMP/template-authorizer-cf-temp.yaml `
-  --capabilities CAPABILITY_IAM `
-  --region $Region | Out-Null
-
-aws cloudformation wait stack-create-complete --stack-name kiro-migration-authorizer --region $Region
-Write-Host "✓ Authorizer + DynamoDB desplegados" -ForegroundColor Green
-
-# Desplegar API Gateway + Lambdas
-Write-Host "`n[7/7] Desplegando API Gateway + 5 Lambdas (5-8 minutos)..." -ForegroundColor Cyan
-
-# Crear template con parámetros actualizados
-$apiTemplate = Get-Content "$PSScriptRoot\deploy\template-api-complete.yaml" -Raw
-$apiTemplate = $apiTemplate -replace "Default: 'kiro-lambda-code-2703'", "Default: '$bucket'"
-$apiTemplate = $apiTemplate -replace "Default: 'vpc-054c88795536d72af'", "Default: '$($vpcOutputs.VPCId)'"
-$apiTemplate = $apiTemplate -replace "Default: 'subnet-0c24d9c7cbca220d8'", "Default: '$($vpcOutputs.PrivateSubnet1Id)'"
-$apiTemplate = $apiTemplate -replace "Default: 'subnet-0d5c8baf0a124a588'", "Default: '$($vpcOutputs.PrivateSubnet2Id)'"
-$apiTemplate = $apiTemplate -replace "Default: 'sg-084add8a0cd7696ac'", "Default: '$($vpcOutputs.LambdaSecurityGroupId)'"
-$apiTemplate | Set-Content "$env:TEMP\template-api-complete-temp.yaml"
-
-aws cloudformation create-stack `
-  --stack-name kiro-migration-api-complete `
-  --template-body file://$env:TEMP/template-api-complete-temp.yaml `
-  --capabilities CAPABILITY_IAM `
-  --region $Region | Out-Null
-
-aws cloudformation wait stack-create-complete --stack-name kiro-migration-api-complete --region $Region
-Write-Host "✓ API Gateway + Lambdas desplegados" -ForegroundColor Green
-
-# Obtener API URL
-$apiStack = aws cloudformation describe-stacks --stack-name kiro-migration-api-complete --region $Region | ConvertFrom-Json
-$apiUrl = ($apiStack.Stacks[0].Outputs | Where-Object { $_.OutputKey -eq "ApiUrl" }).OutputValue
-
-# Resumen final
-Write-Host "`n========================================" -ForegroundColor Cyan
-Write-Host "REDESPLIEGUE COMPLETADO ✓" -ForegroundColor Green
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Stacks desplegados:" -ForegroundColor Yellow
-Write-Host "  ✓ kiro-migration-vpc" -ForegroundColor Green
-Write-Host "  ✓ kiro-migration-s3" -ForegroundColor Green
-Write-Host "  ✓ kiro-migration-authorizer" -ForegroundColor Green
-Write-Host "  ✓ kiro-migration-api-complete" -ForegroundColor Green
-Write-Host ""
-Write-Host "Lambdas desplegadas:" -ForegroundColor Yellow
-Write-Host "  ✓ taller-auth (5 endpoints)" -ForegroundColor Green
-Write-Host "  ✓ taller-clientes (6 endpoints)" -ForegroundColor Green
-Write-Host "  ✓ taller-servicios (6 endpoints)" -ForegroundColor Green
-Write-Host "  ✓ taller-transacciones (7 endpoints)" -ForegroundColor Green
-Write-Host "  ✓ taller-reportes (5 endpoints)" -ForegroundColor Green
-Write-Host "  ✓ taller-jwt-authorizer" -ForegroundColor Green
-Write-Host ""
-Write-Host "API Gateway URL:" -ForegroundColor Yellow
-Write-Host "  $apiUrl" -ForegroundColor White
-Write-Host ""
-Write-Host "Recursos totales: ~30 AWS resources" -ForegroundColor Yellow
-Write-Host "Costo estimado: ~`$5/día" -ForegroundColor Yellow
-Write-Host ""
-Write-Host "Para eliminar todo: .\cleanup_infrastructure.ps1 -Force" -ForegroundColor Cyan
-Write-Host "========================================" -ForegroundColor Cyan
-
-# Guardar información para referencia
+# El secreto no se guarda: solo datos no sensibles.
 @{
-    DeploymentDate = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    Region = $Region
+    DeploymentDate   = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+    Region           = $Region
     LambdaCodeBucket = $bucket
-    VPCId = $vpcOutputs.VPCId
-    ApiUrl = $apiUrl
-} | ConvertTo-Json | Set-Content "$PSScriptRoot\last_deployment.json"
+    UploadsBucket    = $uploadsBucket
+    ApiUrl           = $apiUrl
+} | ConvertTo-Json | Set-Content (Join-Path $PSScriptRoot "last_deployment.json")
 
-Write-Host "`nInformación guardada en: last_deployment.json" -ForegroundColor Gray
+Write-Host "`n========================================" -ForegroundColor Cyan
+Write-Host " DESPLIEGUE COMPLETADO" -ForegroundColor Green
+Write-Host "========================================" -ForegroundColor Cyan
+Write-Host "API: $apiUrl"
+Write-Host "Verifica el authorizer:  .\verify_deployment.ps1" -ForegroundColor Yellow
+Write-Host "Elimina todo al terminar: .\cleanup_infrastructure.ps1" -ForegroundColor Yellow

@@ -1,271 +1,84 @@
-# Guía de Redespliegue Rápido
+# Guía de despliegue de T3 (corregida)
 
-**Tiempo total:** ~20 minutos  
-**Costo:** ~$5/día (mientras esté activo)  
-**Prerequisitos:** AWS CLI configurado con credenciales
+Esta guía reemplaza a la anterior. El procedimiento de noviembre creaba los stacks pero las Lambdas no
+podían arrancar y el authorizer no estaba conectado. Qué se corrigió y por qué: sección 5.
 
----
+## 1. Qué se despliega y qué no
 
-## Opción 1: Redespliegue Automático (Recomendado)
+| Se despliega | Origen |
+|---|---|
+| VPC (opcional) | Skill 02 (`output/persistence/template-vpc.yaml`) |
+| Bucket de adjuntos | Skill 04 (`output/uploads/template-s3.yaml`) |
+| Authorizer JWT + tabla de revocación | Skill 03 (código de `output/strangler/authorizer/`) + `deploy/template-authorizer-cf.yaml` |
+| API Gateway con el authorizer conectado + 5 Lambdas de negocio | `deploy/template-api-complete.yaml` (generada por `build_api_template.py` desde el manifiesto) |
 
-### Script de un solo comando:
+**No se despliega RDS/Aurora ni Redis (decisión de costo).** Los handlers de negocio (`monolith/serverless_taller`,
+el código base de Kiro **sin** Skills) necesitan PostgreSQL (`DATABASE_URL`) y Redis (`REDIS_URL`). Sin ellos,
+los endpoints que consultan datos responden con error. Esta demo permite comprobar la **autenticación y el
+enrutamiento**, no el negocio.
 
-```powershell
-cd "C:\Users\lsancheor\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\treatment-3"
-
-# Ejecutar script de redespliegue
-.\redeploy_all.ps1
-```
-
-**Tiempo:** 20 minutos  
-**Resultado:** Infraestructura completa operativa
-
----
-
-## Opción 2: Redespliegue Manual Paso a Paso
-
-### Paso 1: Crear bucket para código Lambda (2 min)
+## 2. Antes de empezar
 
 ```powershell
-# Crear bucket único
-$bucket = "kiro-lambda-code-$(Get-Random -Minimum 1000 -Maximum 9999)"
-aws s3 mb s3://$bucket --region us-east-1
-
-Write-Host "Bucket creado: $bucket" -ForegroundColor Green
-Write-Host "Actualiza el parámetro LambdaCodeBucket en los templates" -ForegroundColor Yellow
+python -m pip install -r requirements-dev.txt
+$env:JWT_SECRET_KEY = '<el mismo secreto que firma los tokens, 32+ caracteres>'
 ```
 
-### Paso 2: Empaquetar y subir Lambdas (5 min)
+El secreto **no se escribe en ningún archivo**: viaja como parámetro `NoEcho` de CloudFormation. Los valores de
+ejemplo (`jwt-secret-cambiar-en-produccion`, `...change-in-production`) se rechazan.
+
+## 3. Pasos
 
 ```powershell
-$baseDir = "C:\Users\lsancheor\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\treatment-3\monolith\serverless_taller"
+cd experiment\treatment-3
 
-$functions = @("auth", "clientes", "servicios", "transacciones", "reportes")
+# 1) Sin tocar AWS: valida plantillas con cfn-lint y construye los 6 paquetes
+.\redeploy_all.ps1 -DryRun
 
-foreach ($func in $functions) {
-    $funcDir = "$baseDir\functions\$func"
-    $sharedDir = "$baseDir\shared"
-    $tempDir = "$env:TEMP\lambda_$func"
-    $zipFile = "$env:TEMP\$func.zip"
-    
-    # Crear directorio temporal
-    if (Test-Path $tempDir) { Remove-Item $tempDir -Recurse -Force }
-    New-Item -ItemType Directory -Path $tempDir | Out-Null
-    
-    # Copiar código
-    Copy-Item "$funcDir\handler.py" "$tempDir\" -Force
-    Copy-Item "$sharedDir\*" "$tempDir\" -Recurse -Force
-    
-    # Crear ZIP y subir
-    if (Test-Path $zipFile) { Remove-Item $zipFile -Force }
-    Compress-Archive -Path "$tempDir\*" -DestinationPath $zipFile -Force
-    aws s3 cp $zipFile s3://$bucket/$func.zip
-    
-    Write-Host "✓ $func.zip subido" -ForegroundColor Green
-    Remove-Item $tempDir -Recurse -Force
-}
+# 2) Despliega (pide confirmación de credenciales AWS configuradas)
+.\redeploy_all.ps1            # añade -SkipVpc para no pagar el NAT Gateway (las Lambdas no usan la VPC)
 
-# Empaquetar Authorizer
-cd "C:\Users\lsancheor\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\treatment-3\output\strangler\authorizer"
-Compress-Archive -Path * -DestinationPath "$env:TEMP\authorizer.zip" -Force
-aws s3 cp "$env:TEMP\authorizer.zip" s3://$bucket/authorizer.zip
-Write-Host "✓ authorizer.zip subido" -ForegroundColor Green
+# 3) Comprueba que el authorizer está de verdad conectado
+python verify_deployment.py --api-url <ApiUrl del paso anterior>
+
+# 4) Elimina TODO al terminar
+.\cleanup_infrastructure.ps1 -Force
 ```
 
-### Paso 3: Desplegar VPC (3 min)
+`verify_deployment.py` hace 6 peticiones: sin token (esperado 401), token manipulado, firmado con otro secreto y
+vencido (esperado 403), token válido y ruta pública (esperado: ni 401 ni 403). Los códigos 401/403 siguen el
+comportamiento documentado de API Gateway; **esta guía no los ha podido confirmar en una cuenta real**, para eso
+existe el script.
 
-```powershell
-cd "C:\Users\lsancheor\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\treatment-3"
+## 4. Costo (estimación, no medición)
 
-aws cloudformation create-stack `
-  --stack-name kiro-migration-vpc `
-  --template-body file://output/persistence/template-vpc.yaml `
-  --region us-east-1
+Lo único con costo fijo por hora es el **NAT Gateway** de la VPC (~$0,045/hora, ~$1,1/día). Lambda, API Gateway,
+DynamoDB bajo demanda y S3 cobran por uso y en una demo son centavos. Con `-SkipVpc` el costo fijo es ~$0.
+Elimina todo al terminar: `cleanup_infrastructure.ps1` borra los stacks en orden (el API antes que el authorizer,
+porque importa sus exports) y el bucket de código.
 
-# Esperar a que complete
-aws cloudformation wait stack-create-complete --stack-name kiro-migration-vpc --region us-east-1
+## 5. Qué se corrigió respecto al despliegue de noviembre
 
-# Obtener outputs
-aws cloudformation describe-stacks --stack-name kiro-migration-vpc --region us-east-1 --query "Stacks[0].Outputs"
-```
+| Defecto | Efecto | Corrección |
+|---|---|---|
+| `shared/` se copiaba suelto a la raíz del zip; los handlers hacen `from shared.db import ...` | `ModuleNotFoundError` en las 5 Lambdas | `package_lambdas.py` conserva `shared/` como paquete |
+| No se instalaban dependencias (bcrypt, marshmallow, sqlalchemy, PyJWT, redis) | `ModuleNotFoundError` | Se instalan para Linux/Python 3.11 con `pip --platform` |
+| El authorizer se empaquetaba sin PyJWT | `import jwt` fallaba al arrancar | PyJWT dentro de `authorizer.zip` |
+| `shared/db.py` del código base no compila (`finally:` mal indentado) | `SyntaxError` | Se corrige **solo en el paquete**; el código base queda intacto |
+| API con `AuthorizationType: NONE` | El authorizer se desplegaba pero no se usaba | `CUSTOM` en rutas protegidas; las 5 públicas salen de `auth_required: false` del manifiesto |
+| Secreto JWT por defecto de texto plano en la plantilla | Authorizer firmado con un valor conocido | Parámetro obligatorio, 32+ caracteres, `NoEcho` |
+| Lambdas sin `JWT_SECRET_KEY`, `TOKENS_TABLE`, `S3_BUCKET_ADJUNTOS` | Los handlers leen valores por defecto | Se pasan desde la plantilla |
+| Rol con `dynamodb:*` sobre `*`; parámetros de VPC sin usar | Permisos excesivos | `GetItem`/`PutItem` sobre la tabla de revocación |
+| La limpieza no incluía el stack `api-complete` ni el bucket de código | El API seguía facturando; el authorizer no se podía borrar | Orden y lista corregidos (ver `tests/test_stack_order.py`) |
 
-**Guardar estos valores:**
-- VPCId
-- PrivateSubnet1
-- PrivateSubnet2  
-- LambdaSecurityGroup
+## 6. Lo que sigue sin funcionar (documentado, no escondido)
 
-### Paso 4: Desplegar S3 (2 min)
-
-```powershell
-aws cloudformation create-stack `
-  --stack-name kiro-migration-s3 `
-  --template-body file://output/uploads/template-s3.yaml `
-  --region us-east-1
-
-aws cloudformation wait stack-create-complete --stack-name kiro-migration-s3 --region us-east-1
-```
-
-### Paso 5: Desplegar Authorizer + DynamoDB (3 min)
-
-```powershell
-# IMPORTANTE: Actualizar el parámetro LambdaCodeBucket con el bucket del Paso 1
-
-aws cloudformation create-stack `
-  --stack-name kiro-migration-authorizer `
-  --template-body file://deploy/template-authorizer-cf.yaml `
-  --parameters ParameterKey=LambdaCodeBucket,ParameterValue=$bucket `
-  --capabilities CAPABILITY_IAM `
-  --region us-east-1
-
-aws cloudformation wait stack-create-complete --stack-name kiro-migration-authorizer --region us-east-1
-```
-
-### Paso 6: Desplegar API Gateway + Lambdas (5 min)
-
-```powershell
-# IMPORTANTE: Actualizar parámetros en template-api-complete.yaml:
-# - LambdaCodeBucket: $bucket
-# - VPCId, PrivateSubnet1, PrivateSubnet2, LambdaSecurityGroup (del Paso 3)
-
-aws cloudformation create-stack `
-  --stack-name kiro-migration-api-complete `
-  --template-body file://deploy/template-api-complete.yaml `
-  --parameters `
-    ParameterKey=LambdaCodeBucket,ParameterValue=$bucket `
-    ParameterKey=VPCId,ParameterValue=<VPC_ID> `
-    ParameterKey=PrivateSubnet1,ParameterValue=<SUBNET_1> `
-    ParameterKey=PrivateSubnet2,ParameterValue=<SUBNET_2> `
-    ParameterKey=LambdaSecurityGroup,ParameterValue=<SG_ID> `
-  --capabilities CAPABILITY_IAM `
-  --region us-east-1
-
-aws cloudformation wait stack-create-complete --stack-name kiro-migration-api-complete --region us-east-1
-```
-
-### Paso 7: Obtener API URL
-
-```powershell
-aws cloudformation describe-stacks `
-  --stack-name kiro-migration-api-complete `
-  --region us-east-1 `
-  --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" `
-  --output text
-```
-
----
-
-## Opción 3: Script Automatizado (Más Fácil)
-
-He creado un script que hace todo automáticamente. Guárdalo como `redeploy_all.ps1`:
-
-```powershell
-# Ver contenido más abajo
-```
-
----
-
-## Verificar Redespliegue Exitoso
-
-```powershell
-# 1. Verificar stacks
-aws cloudformation list-stacks --stack-status-filter CREATE_COMPLETE --region us-east-1 --query "StackSummaries[?contains(StackName,'kiro-migration')]"
-
-# 2. Verificar Lambdas
-aws lambda list-functions --region us-east-1 --query "Functions[?contains(FunctionName,'taller')]"
-
-# 3. Probar API
-$apiUrl = aws cloudformation describe-stacks --stack-name kiro-migration-api-complete --region us-east-1 --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text
-
-Invoke-RestMethod -Uri "$apiUrl/api/servicios/" -Method GET
-```
-
-Si todo funciona: ✅ Redespliegue exitoso
-
----
-
-## Cuándo Redesplegar
-
-### Situaciones donde necesitas redesplegar:
-
-1. **Presentación al director/comité**
-   - Redesplegar 1 hora antes
-   - Mostrar URL funcionando en vivo
-   - Cleanup inmediatamente después
-
-2. **Defensa de tesis**
-   - Redesplegar el día anterior
-   - Validar que todo funcione
-   - Mantener activo durante defensa
-   - Cleanup después
-
-3. **Capturas adicionales**
-   - Redesplegar cuando necesites
-   - Tomar screenshots
-   - Cleanup inmediato
-
-4. **Demostraciones adicionales**
-   - Redesplegar según calendario
-   - Costo: ~$5/día
-
-### Cuándo NO redesplegar:
-
-- ❌ Para escribir tesis (no necesitas infraestructura activa)
-- ❌ Durante semanas sin presentaciones
-- ❌ Si ya tienes todas las evidencias
-
----
-
-## Costos Estimados
-
-| Duración | Costo Aprox. |
-|----------|--------------|
-| 1 hora | $0.20 |
-| 4 horas | $0.80 |
-| 1 día | $5.00 |
-| 1 semana | $35.00 |
-| 1 mes | $150.00 |
-
-**Recomendación:** Redesplegar solo cuando necesites demostrar, máximo 1-2 días.
-
----
-
-## Troubleshooting
-
-### Error: "Bucket ya existe"
-**Solución:** Usa un número random diferente
-```powershell
-$bucket = "kiro-lambda-code-$(Get-Random -Minimum 1000 -Maximum 9999)"
-```
-
-### Error: "VPC con overlapping CIDR"
-**Solución:** Elimina VPCs anteriores o cambia CIDR en template
-
-### Error: "Stack ya existe"
-**Solución:** Elimina stack anterior
-```powershell
-aws cloudformation delete-stack --stack-name kiro-migration-vpc --region us-east-1
-aws cloudformation wait stack-delete-complete --stack-name kiro-migration-vpc --region us-east-1
-```
-
-### Error: "Insufficient permissions"
-**Solución:** Verifica que el usuario IAM tenga permisos de administrador
-
----
-
-## Contacto y Soporte
-
-Si tienes problemas al redesplegar:
-
-1. Verifica que AWS CLI esté configurado: `aws sts get-caller-identity`
-2. Verifica que todos los archivos estén en el repo
-3. Revisa los logs de CloudFormation en AWS Console
-4. Usa `aws cloudformation describe-stack-events` para ver errores
-
-**Todos los templates y código están en GitHub y funcionan al 100%**
-
----
-
-**Preparado:** 19 de Noviembre de 2026  
-**Última actualización:** 19 de Noviembre de 2026  
-**Status:** ✅ Probado y funcional
+- **Sin base de datos, los endpoints de negocio fallan.** Es una decisión de costo, no un defecto del despliegue.
+- **El logout del código base no revoca nada en la tabla del Skill 03.** El baseline escribe `jti`/`expira_en`; la
+  tabla del Skill usa `token_jti`/`expires_at` (contrato en `output/strangler/DEPLOYMENT_GUIDE.md`). Adaptar
+  `revocar_token()` es esfuerzo del desarrollador y **no se aplicó**; `tests/test_blacklist_contract.py` lo demuestra.
+- **Login detrás del authorizer en la Fase 0 del Skill 03** y **caché del authorizer**: ver
+  `docs/CORRECCIONES_POST_VALIDACION.md`. Aquí el login y las otras 4 rutas públicas quedan sin authorizer, y la
+  caché del authorizer está desactivada (`AuthorizerResultTtl = 0`).
+- **El binario de `bcrypt` para Linux** se valida en el CI (Ubuntu); en Windows esa comprobación se omite porque
+  el binario no carga en ese sistema.
