@@ -1,0 +1,17 @@
+# Dependencias SOLO para ejecutar las pruebas de los Skills.
+# Los Skills en sí usan únicamente la biblioteca estándar de Python 3.9+.
+#
+#   python -m pip install -r requirements-dev.txt
+#   python -m pytest skills
+
+pytest>=8
+hypothesis>=6
+PyYAML>=6
+
+# Validación real de las plantillas CloudFormation/SAM generadas.
+cfn-lint>=1.0
+
+# Las pruebas ejecutan el código Lambda generado. PyJWT se fija a la misma versión
+# que declara el requirements.txt del authorizer (Skill 03).
+PyJWT==2.8.0
+boto3>=1.34
