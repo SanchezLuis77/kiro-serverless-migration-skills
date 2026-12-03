@@ -64,7 +64,7 @@ python skills/skill-03-strangler/scripts/generate_strangler.py --manifest <ruta_
 
 Parámetros opcionales:
 - `--output <directorio>`: Directorio de salida (default: `./serverless-output/strangler/`)
-- `--jwt-secret <secret>`: JWT secret key (default: leer de manifest o generar aleatorio)
+- `--jwt-secret <secret>`: **OBSOLETO, se ignora.** El secreto debe ser el mismo `JWT_SECRET_KEY` del monolito y nunca se escribe en archivos generados; la guía lo entrega por SSM Parameter Store
 - `--api-stage <stage>`: Nombre del stage de API Gateway (default: `prod`)
 - `--monolith-url <url>`: URL del monolito Flask (default: `http://internal-monolith-alb.local`)
 

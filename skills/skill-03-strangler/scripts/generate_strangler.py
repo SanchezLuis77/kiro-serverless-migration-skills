@@ -221,13 +221,18 @@ class APIGatewayTemplateGenerator:
                 - Key: ManagedBy
                   Value: 'Skill-03-Strangler'
           
-          # Lambda Authorizer (referencia desde template-authorizer.yaml)
+          # Lambda Authorizer: la función se crea en template-authorizer.yaml y su ARN se
+          # importa (Export "${{EnvironmentName}}-AuthorizerFunctionArn"). Despliega ese stack primero.
           Authorizer:
             Type: AWS::ApiGateway::Authorizer
             Properties:
               Name: !Sub '${{EnvironmentName}}-jwt-authorizer'
               Type: TOKEN
-              AuthorizerUri: !Sub 'arn:aws:apigateway:${{AWS::Region}}:lambda:path/2015-03-31/functions/${{AuthorizerFunction.Arn}}/invocations'
+              AuthorizerUri:
+                Fn::Sub:
+                  - 'arn:aws:apigateway:${{AWS::Region}}:lambda:path/2015-03-31/functions/${{AuthorizerArn}}/invocations'
+                  - AuthorizerArn:
+                      Fn::ImportValue: !Sub '${{EnvironmentName}}-AuthorizerFunctionArn'
               AuthorizerResultTtlInSeconds: 300
               IdentitySource: method.request.header.Authorization
               RestApiId: !Ref RestAPI
@@ -347,7 +352,8 @@ class APIGatewayTemplateGenerator:
           AuthorizerInvokePermission:
             Type: AWS::Lambda::Permission
             Properties:
-              FunctionName: !GetAtt AuthorizerFunction.Arn
+              FunctionName:
+                Fn::ImportValue: !Sub '${{EnvironmentName}}-AuthorizerFunctionArn'
               Action: lambda:InvokeFunction
               Principal: apigateway.amazonaws.com
               SourceArn: !Sub 'arn:aws:execute-api:${{AWS::Region}}:${{AWS::AccountId}}:${{RestAPI}}/*'
@@ -690,7 +696,11 @@ def main():
     parser.add_argument(
         "--jwt-secret",
         type=str,
-        help="JWT secret key (default: generar aleatorio)"
+        help=(
+            "OBSOLETO: se ignora. El secreto nunca se escribe en archivos generados; "
+            "debe ser el mismo JWT_SECRET_KEY del monolito y se entrega a través de SSM "
+            "(ver DEPLOYMENT_GUIDE.md)."
+        )
     )
     parser.add_argument(
         "--api-stage",
@@ -725,10 +735,11 @@ def main():
         print(f"❌ Error cargando manifest: {exc}", file=sys.stderr)
         sys.exit(2)
 
-    # Generar JWT secret si no se proveyó
-    jwt_secret = args.jwt_secret or secrets.token_urlsafe(32)
-    if not args.jwt_secret:
-        print(f"🔐 JWT secret generado (guárdalo en SSM Parameter Store)")
+    # El JWT secret NO se genera ni se escribe: un valor aleatorio jamás coincidiría con el del
+    # monolito (el authorizer rechazaría todos sus tokens) y dejarlo en la guía lo filtraría.
+    if args.jwt_secret:
+        print("⚠️  --jwt-secret está obsoleto y se ignora; el secreto no se escribe en ningún archivo.",
+              file=sys.stderr)
 
     # Crear directorio de salida
     output_dir = Path(args.output)
@@ -771,7 +782,7 @@ def main():
     print(f"   ✅ authorizer/ (Lambda code)")
 
     # 4. Deployment guide
-    guide_content = generate_deployment_guide(manifest, routing_rules, jwt_secret, args.api_stage)
+    guide_content = generate_deployment_guide(manifest, routing_rules, args.api_stage)
     guide_path = output_dir / "DEPLOYMENT_GUIDE.md"
     guide_path.write_text(guide_content, encoding='utf-8')
     print(f"   ✅ {guide_path.name}")
@@ -785,7 +796,8 @@ def main():
     print(f"   - authorizer/                  (Código Lambda Authorizer)")
     print(f"   - DEPLOYMENT_GUIDE.md          (guía de despliegue)")
     print(f"\n🔐 IMPORTANTE:")
-    print(f"   JWT_SECRET_KEY: {jwt_secret[:16]}... (guarda este secreto)")
+    print(f"   El JWT secret debe ser el MISMO del monolito (JWT_SECRET_KEY). La guía explica")
+    print(f"   cómo guardarlo en SSM Parameter Store; este Skill no lo escribe en ningún archivo.")
     print(f"\n🚀 Siguiente paso:")
     print(f"   cd {output_dir}")
     print(f"   # Revisar templates y seguir DEPLOYMENT_GUIDE.md")
@@ -793,7 +805,7 @@ def main():
     sys.exit(0)
 
 
-def generate_deployment_guide(manifest: Dict, routing_rules: Dict, jwt_secret: str, api_stage: str) -> str:
+def generate_deployment_guide(manifest: Dict, routing_rules: Dict, api_stage: str) -> str:
     """
     Genera la guía de despliegue en Markdown.
     """
@@ -831,11 +843,17 @@ def generate_deployment_guide(manifest: Dict, routing_rules: Dict, jwt_secret: s
     
     ⚠️ **CRÍTICO:** El JWT secret DEBE ser el MISMO que usa el monolito Flask.
     
+    Exporta el secreto del monolito en tu terminal (no lo escribas en archivos ni en el historial
+    de comandos compartido) y guárdalo cifrado en SSM:
+
     ```bash
+    export JWT_SECRET_KEY='<el mismo valor que usa el monolito Flask>'
+
     aws ssm put-parameter \\
       --name /taller/jwt-secret \\
-      --value "{jwt_secret}" \\
+      --value "$JWT_SECRET_KEY" \\
       --type SecureString \\
+      --overwrite \\
       --description "JWT secret key para Authorizer" \\
       --region us-east-1
     ```
@@ -853,12 +871,21 @@ def generate_deployment_guide(manifest: Dict, routing_rules: Dict, jwt_secret: s
       --capabilities CAPABILITY_IAM \\
       --parameter-overrides \\
           EnvironmentName=taller \\
-          JWTSecretKey={jwt_secret} \\
+          JWTSecretKey=$(aws ssm get-parameter --name /taller/jwt-secret --with-decryption \\
+            --query Parameter.Value --output text --region us-east-1) \\
       --region us-east-1
     ```
     
     **Tiempo estimado:** 2-3 minutos
     
+    **Contrato de la lista negra (logout):** la aplicación migrada debe registrar el token revocado en
+    la tabla `taller-token-blacklist` con exactamente estos atributos, o el authorizer no lo verá:
+
+    | Atributo | Tipo | Contenido |
+    |---|---|---|
+    | `token_jti` | String (clave de partición) | claim `jti` del token |
+    | `expires_at` | Number (TTL) | expiración del token en segundos desde epoch |
+
     ### Paso 3: Desplegar API Gateway (después de Authorizer)
     
     ```bash

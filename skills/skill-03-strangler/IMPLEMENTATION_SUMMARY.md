@@ -54,7 +54,7 @@
 - ✅ API Gateway template (REST API + VPC Link + NLB)
 - ✅ Lambda Authorizer template (JWT validation + DynamoDB)
 - ✅ Authorizer code generation (Python 3.11)
-- ✅ JWT secret handling (from param or auto-generate)
+- ✅ JWT secret handling: nunca se escribe en archivos; la guía lo entrega por SSM (`--jwt-secret` está obsoleto)
 - ✅ DynamoDB table with TTL for token blacklist
 - ✅ CloudWatch Logs configuration
 - ✅ Cost estimation included
@@ -128,7 +128,7 @@ skills/skill-03-strangler/
 ### Design Principles
 1. **Zero dependencies** (for generation) — No PyYAML, no boto3
 2. **Fail-safe** — Cache on Authorizer (5 min TTL) reduces DynamoDB calls 90%
-3. **Deterministic** — No randomness in output (except JWT secret if not provided)
+3. **Deterministic** — Same inputs produce the same files (the guide only differs in its timestamp line)
 4. **Extensible** — Easy to add new routing rules or modify phases
 5. **Testable** — Clear separation between generation and deployment
 
@@ -224,7 +224,6 @@ $ python generate_strangler.py --manifest monolith/migration-manifest.json
 ✅ Manifest cargado exitosamente
    Total endpoints: 29
    Fases de migración: 5
-🔐 JWT secret generado (guárdalo en SSM Parameter Store)
 🔄 Generando routing rules...
    ✅ routing-rules.json (6 fases)
 🏗  Generando templates de infraestructura...

@@ -48,10 +48,11 @@ Genera automáticamente la infraestructura de orquestación para migración grad
 python skills/skill-03-strangler/scripts/generate_strangler.py \
   --manifest monolith/migration-manifest.json
 
-# Con JWT secret personalizado (IMPORTANTE: usar el mismo del monolito)
+# Con stage y URL del monolito propios (el JWT secret NUNCA se pasa por línea de comandos
+# ni se escribe en los archivos generados: ver "Paso 1" del despliegue)
 python skills/skill-03-strangler/scripts/generate_strangler.py \
   --manifest monolith/migration-manifest.json \
-  --jwt-secret "tu-jwt-secret-aqui" \
+  --api-stage dev --monolith-url http://10.0.5.12:5000 \
   --output ./mi-api
 ```
 
@@ -76,10 +77,13 @@ serverless-output/strangler/
 
 ⚠️ **CRÍTICO:** Debe ser el MISMO secret que usa el monolito Flask.
 
+Exporta el secreto del monolito en tu terminal (`export JWT_SECRET_KEY='...'`) y guárdalo cifrado en SSM.
+La guía generada (`DEPLOYMENT_GUIDE.md`) lo lee de SSM al desplegar; el valor nunca queda en un archivo.
+
 ```bash
 aws ssm put-parameter \
   --name /taller/jwt-secret \
-  --value "TU_JWT_SECRET_AQUI" \
+  --value "$JWT_SECRET_KEY" \
   --type SecureString
 ```
 
