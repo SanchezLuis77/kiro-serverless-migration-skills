@@ -22,6 +22,8 @@ una prueba que falla con el código anterior y pasa con el corregido.
 | 12 | 03 | `template-api-gateway.yaml` referenciaba `AuthorizerFunction`, definida en otra plantilla. | `cfn-lint` E1019 y E1010: no podía desplegarse tal cual. | Se importa el ARN con el `Export` que ya publicaba `template-authorizer.yaml`. |
 | 13 | 03 | El JWT secret se escribía en texto plano en `DEPLOYMENT_GUIDE.md` y, sin `--jwt-secret`, se generaba uno aleatorio que nunca coincidiría con el del monolito. | Filtración del secreto y un authorizer que rechazaría todos los tokens del monolito. | El Skill ya no genera ni escribe el secreto: la guía lo toma del entorno y de SSM. `--jwt-secret` queda obsoleto. |
 | 14 | 03 | La guía no explicaba cómo debe escribir la aplicación en la lista negra (`token_jti`, `expires_at`). | El `auth_utils.py` del código base escribe `jti` y `expira_en`, nombres que la tabla generada rechazaría. | La guía documenta el contrato de la tabla. |
+| 15 | 02 a 05 | Los Skills imprimían emojis por `stdout` sin proteger la codificación. | Con la consola de Windows (cp1252) o una tubería, `print` lanzaba `UnicodeEncodeError` y el Skill abortaba sin generar nada. Las 225 pruebas verdes de la ronda anterior solo pasaban porque el entorno tenía `PYTHONIOENCODING=utf-8`. | `stdout`/`stderr` se reconfiguran con `errors='replace'` al iniciar. Una prueba fuerza cp1252. |
+| 16 | experimento | `analyze_results.py` estimaba la cobertura como `endpoints × (plantillas .yaml / 7)`: contaba cualquier archivo `.yaml`, también los escritos a mano y la `serverless.yml` del baseline. | El 100 % de T3 no medía ningún endpoint. | `measure_coverage.py` mide endpoint por endpoint y reporta 29/29 (diseño) y 28/29 (directa). `analyze_results.py` se conserva. |
 
 ## Cifras que cambian en el manifiesto
 
@@ -62,6 +64,29 @@ revocado. Una prueba de caracterización lo documenta.
 
 **Fuera del alcance de los Skills, pero relevante para T3:** el API desplegado usa `AuthorizationType: NONE`,
 no conecta el authorizer del Skill 03, y `redeploy_all.ps1` empaqueta el authorizer sin instalar PyJWT.
+
+## Regeneración de T3 (3-dic-2026)
+
+T3 se regeneró con los Skills corregidos y los mismos parámetros de la ejecución original. Resultado:
+
+| | T3 original | T3 regenerado |
+|---|---|---|
+| Plantillas generadas válidas (`cfn-lint`) | 5 de 6 | 6 de 6 |
+| Cobertura según el diseño | 29/29 | 29/29 |
+| Cobertura directa | 29/29 | 28/29 |
+| Correcciones manuales a la salida | 1 (`template-s3.yaml`) | 0 |
+| JWT secret en archivos generados | sí | no |
+
+Sin cambios: plantillas VPC, RDS y del authorizer, `routing-rules.json` y el código del authorizer.
+Detalle completo, limitaciones y tabla de cambios: `experiment/treatment-3/EXECUTION_REPORT.md`.
+
+**El Skill 05 no habría detectado los defectos originales.** Con la plantilla S3 inválida y la plantilla del API con
+la referencia rota declaraba "Validación EXITOSA", 100 % y 3/3 gaps, porque valida buscando el texto
+`AWSTemplateFormatVersion`. `cfn-lint` sí los detecta. Queda como `xfail` estricto.
+
+**Secreto en el historial de git.** La guía de T3 del commit `8e21ac6` (publicado) contiene un JWT secret de 43
+caracteres que el Skill generaba al azar. Ya no está en el árbol de trabajo. Se puede eliminar del historial,
+pero reescribirlo en un repositorio publicado es irreversible: queda como decisión del autor.
 
 ## Cómo reproducir
 
