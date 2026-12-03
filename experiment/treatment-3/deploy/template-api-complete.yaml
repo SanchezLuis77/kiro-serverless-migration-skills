@@ -1,41 +1,39 @@
+# GENERADO por experiment/treatment-3/build_api_template.py a partir de migration-manifest.json.
+# No editar a mano: modifica el generador y vuelve a ejecutarlo.
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'API Gateway completo + 5 Lambdas para migración serverless'
+Description: 'API Gateway + 5 Lambdas de negocio con Lambda Authorizer (Skill 03)'
 
 Parameters:
   EnvironmentName:
     Type: String
     Default: 'taller'
-    Description: 'Nombre del ambiente'
-
+    Description: 'Nombre del ambiente. Debe coincidir con el del stack del authorizer.'
   LambdaCodeBucket:
     Type: String
-    Default: 'kiro-lambda-code-2703'
-    Description: 'S3 bucket con el código Lambda'
-
-  VPCId:
+    Description: 'Bucket S3 con los .zip generados por package_lambdas.py'
+  JWTSecretKey:
     Type: String
-    Default: 'vpc-054c88795536d72af'
-    Description: 'VPC ID donde desplegar'
-
-  PrivateSubnet1:
+    NoEcho: true
+    MinLength: 32
+    Description: 'JWT secret: el MISMO que usa el authorizer y que firma los tokens. Sin valor por defecto.'
+  UploadsBucketName:
     Type: String
-    Default: 'subnet-0c24d9c7cbca220d8'
-    Description: 'Private Subnet 1'
-
-  PrivateSubnet2:
-    Type: String
-    Default: 'subnet-0d5c8baf0a124a588'
-    Description: 'Private Subnet 2'
-
-  LambdaSecurityGroup:
-    Type: String
-    Default: 'sg-084add8a0cd7696ac'
-    Description: 'Security Group para Lambdas'
+    Default: ''
+    Description: 'Bucket de adjuntos (salida BucketName del stack S3). Vacío si no se usan adjuntos.'
+  AuthorizerResultTtl:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 3600
+    Description: >
+      Segundos que API Gateway cachea la decisión del authorizer. 0 = sin caché. Con caché > 0 el
+      authorizer del Skill 03 devuelve una política limitada a una sola ruta y el mismo token
+      se negaría en otras rutas (defecto conocido, ver test_allow_policy_covers_other_routes).
 
 Resources:
-  # ============================================================================
-  # IAM ROLE COMPARTIDO PARA TODAS LAS LAMBDAS
-  # ============================================================================
+  # ==========================================================================
+  # Rol de ejecución: solo lo que los handlers usan
+  # ==========================================================================
   LambdaExecutionRole:
     Type: AWS::IAM::Role
     Properties:
@@ -47,22 +45,31 @@ Resources:
               Service: lambda.amazonaws.com
             Action: 'sts:AssumeRole'
       ManagedPolicyArns:
-        - 'arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole'
         - 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
       Policies:
-        - PolicyName: DynamoDBAccess
+        - PolicyName: TokenBlacklistAccess
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
-                  - 'dynamodb:*'
-                Resource: '*'
+                  - 'dynamodb:PutItem'
+                  - 'dynamodb:GetItem'
+                Resource:
+                  Fn::ImportValue: !Sub '${EnvironmentName}-TokenBlacklistTableArn'
+        - PolicyName: UploadsAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 's3:PutObject'
+                  - 's3:GetObject'
+                Resource: !Sub 'arn:aws:s3:::${UploadsBucketName}-*/*'
 
-  # ============================================================================
-  # LAMBDA FUNCTIONS (5 funciones para los 5 módulos)
-  # ============================================================================
-  
+  # ==========================================================================
+  # Lambdas de negocio (una por módulo)
+  # ==========================================================================
   AuthFunction:
     Type: AWS::Lambda::Function
     Properties:
@@ -78,7 +85,18 @@ Resources:
       Environment:
         Variables:
           ENVIRONMENT: !Ref EnvironmentName
-          BLACKLIST_TABLE: !Sub '${EnvironmentName}-token-blacklist'
+          JWT_SECRET_KEY: !Ref JWTSecretKey
+          TOKENS_TABLE:
+            Fn::ImportValue: !Sub '${EnvironmentName}-TokenBlacklistTableName'
+          S3_BUCKET_ADJUNTOS: !Ref UploadsBucketName
+
+  AuthFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AuthFunction
+      Action: 'lambda:InvokeFunction'
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*'
 
   ClientesFunction:
     Type: AWS::Lambda::Function
@@ -95,6 +113,18 @@ Resources:
       Environment:
         Variables:
           ENVIRONMENT: !Ref EnvironmentName
+          JWT_SECRET_KEY: !Ref JWTSecretKey
+          TOKENS_TABLE:
+            Fn::ImportValue: !Sub '${EnvironmentName}-TokenBlacklistTableName'
+          S3_BUCKET_ADJUNTOS: !Ref UploadsBucketName
+
+  ClientesFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ClientesFunction
+      Action: 'lambda:InvokeFunction'
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*'
 
   ServiciosFunction:
     Type: AWS::Lambda::Function
@@ -111,6 +141,18 @@ Resources:
       Environment:
         Variables:
           ENVIRONMENT: !Ref EnvironmentName
+          JWT_SECRET_KEY: !Ref JWTSecretKey
+          TOKENS_TABLE:
+            Fn::ImportValue: !Sub '${EnvironmentName}-TokenBlacklistTableName'
+          S3_BUCKET_ADJUNTOS: !Ref UploadsBucketName
+
+  ServiciosFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ServiciosFunction
+      Action: 'lambda:InvokeFunction'
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*'
 
   TransaccionesFunction:
     Type: AWS::Lambda::Function
@@ -127,6 +169,18 @@ Resources:
       Environment:
         Variables:
           ENVIRONMENT: !Ref EnvironmentName
+          JWT_SECRET_KEY: !Ref JWTSecretKey
+          TOKENS_TABLE:
+            Fn::ImportValue: !Sub '${EnvironmentName}-TokenBlacklistTableName'
+          S3_BUCKET_ADJUNTOS: !Ref UploadsBucketName
+
+  TransaccionesFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref TransaccionesFunction
+      Action: 'lambda:InvokeFunction'
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*'
 
   ReportesFunction:
     Type: AWS::Lambda::Function
@@ -143,42 +197,10 @@ Resources:
       Environment:
         Variables:
           ENVIRONMENT: !Ref EnvironmentName
-
-  # ============================================================================
-  # LAMBDA PERMISSIONS PARA API GATEWAY
-  # ============================================================================
-  
-  AuthFunctionPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      FunctionName: !Ref AuthFunction
-      Action: 'lambda:InvokeFunction'
-      Principal: apigateway.amazonaws.com
-      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*'
-
-  ClientesFunctionPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      FunctionName: !Ref ClientesFunction
-      Action: 'lambda:InvokeFunction'
-      Principal: apigateway.amazonaws.com
-      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*'
-
-  ServiciosFunctionPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      FunctionName: !Ref ServiciosFunction
-      Action: 'lambda:InvokeFunction'
-      Principal: apigateway.amazonaws.com
-      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*'
-
-  TransaccionesFunctionPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      FunctionName: !Ref TransaccionesFunction
-      Action: 'lambda:InvokeFunction'
-      Principal: apigateway.amazonaws.com
-      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*'
+          JWT_SECRET_KEY: !Ref JWTSecretKey
+          TOKENS_TABLE:
+            Fn::ImportValue: !Sub '${EnvironmentName}-TokenBlacklistTableName'
+          S3_BUCKET_ADJUNTOS: !Ref UploadsBucketName
 
   ReportesFunctionPermission:
     Type: AWS::Lambda::Permission
@@ -188,23 +210,41 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*'
 
-  # ============================================================================
-  # API GATEWAY REST API
-  # ============================================================================
-  
+  # ==========================================================================
+  # API Gateway + authorizer (Skill 03, stack kiro-migration-authorizer)
+  # ==========================================================================
   RestApi:
     Type: AWS::ApiGateway::RestApi
     Properties:
       Name: !Sub '${EnvironmentName}-api'
-      Description: 'API Gateway para aplicación migrada a serverless'
+      Description: 'API Gateway para la aplicación migrada a serverless'
       EndpointConfiguration:
         Types:
           - REGIONAL
 
-  # ============================================================================
-  # API GATEWAY RESOURCES (estructura de rutas)
-  # ============================================================================
-  
+  JwtAuthorizer:
+    Type: AWS::ApiGateway::Authorizer
+    Properties:
+      Name: !Sub '${EnvironmentName}-jwt-authorizer'
+      Type: TOKEN
+      RestApiId: !Ref RestApi
+      IdentitySource: method.request.header.Authorization
+      AuthorizerResultTtlInSeconds: !Ref AuthorizerResultTtl
+      AuthorizerUri:
+        Fn::Sub:
+          - 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerArn}/invocations'
+          - AuthorizerArn:
+              Fn::ImportValue: !Sub '${EnvironmentName}-AuthorizerFunctionArn'
+
+  AuthorizerInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName:
+        Fn::ImportValue: !Sub '${EnvironmentName}-AuthorizerFunctionArn'
+      Action: 'lambda:InvokeFunction'
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/authorizers/${JwtAuthorizer}'
+
   ApiResource:
     Type: AWS::ApiGateway::Resource
     Properties:
@@ -212,7 +252,6 @@ Resources:
       ParentId: !GetAtt RestApi.RootResourceId
       PathPart: 'api'
 
-  # Auth resources
   AuthResource:
     Type: AWS::ApiGateway::Resource
     Properties:
@@ -227,7 +266,19 @@ Resources:
       ParentId: !Ref AuthResource
       PathPart: '{proxy+}'
 
-  # Clientes resources
+  AuthProxyMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !Ref AuthProxyResource
+      HttpMethod: ANY
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthFunction.Arn}/invocations'
+
   ClientesResource:
     Type: AWS::ApiGateway::Resource
     Properties:
@@ -242,7 +293,19 @@ Resources:
       ParentId: !Ref ClientesResource
       PathPart: '{proxy+}'
 
-  # Servicios resources
+  ClientesProxyMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !Ref ClientesProxyResource
+      HttpMethod: ANY
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ClientesFunction.Arn}/invocations'
+
   ServiciosResource:
     Type: AWS::ApiGateway::Resource
     Properties:
@@ -257,7 +320,19 @@ Resources:
       ParentId: !Ref ServiciosResource
       PathPart: '{proxy+}'
 
-  # Transacciones resources
+  ServiciosProxyMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !Ref ServiciosProxyResource
+      HttpMethod: ANY
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ServiciosFunction.Arn}/invocations'
+
   TransaccionesResource:
     Type: AWS::ApiGateway::Resource
     Properties:
@@ -272,7 +347,19 @@ Resources:
       ParentId: !Ref TransaccionesResource
       PathPart: '{proxy+}'
 
-  # Reportes resources
+  TransaccionesProxyMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !Ref TransaccionesProxyResource
+      HttpMethod: ANY
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${TransaccionesFunction.Arn}/invocations'
+
   ReportesResource:
     Type: AWS::ApiGateway::Resource
     Properties:
@@ -287,87 +374,129 @@ Resources:
       ParentId: !Ref ReportesResource
       PathPart: '{proxy+}'
 
-  # ============================================================================
-  # API GATEWAY METHODS (proxy integration con Lambdas)
-  # ============================================================================
-  
-  # Auth ANY method
-  AuthMethod:
+  ReportesProxyMethod:
     Type: AWS::ApiGateway::Method
     Properties:
       RestApiId: !Ref RestApi
-      ResourceId: !Ref AuthProxyResource
+      ResourceId: !Ref ReportesProxyResource
       HttpMethod: ANY
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ReportesFunction.Arn}/invocations'
+
+  # ==========================================================================
+  # Rutas públicas (auth_required=false en el manifiesto): sin authorizer
+  # Una ruta explícita tiene prioridad sobre {proxy+} en API Gateway.
+  # ==========================================================================
+  AuthRegisterResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref RestApi
+      ParentId: !Ref AuthResource
+      PathPart: 'register'
+
+  AuthPostRegisterPublicMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !Ref AuthRegisterResource
+      HttpMethod: POST
       AuthorizationType: NONE
       Integration:
         Type: AWS_PROXY
         IntegrationHttpMethod: POST
         Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthFunction.Arn}/invocations'
 
-  # Clientes ANY method
-  ClientesMethod:
+  AuthLoginResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref RestApi
+      ParentId: !Ref AuthResource
+      PathPart: 'login'
+
+  AuthPostLoginPublicMethod:
     Type: AWS::ApiGateway::Method
     Properties:
       RestApiId: !Ref RestApi
-      ResourceId: !Ref ClientesProxyResource
-      HttpMethod: ANY
+      ResourceId: !Ref AuthLoginResource
+      HttpMethod: POST
       AuthorizationType: NONE
       Integration:
         Type: AWS_PROXY
         IntegrationHttpMethod: POST
-        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ClientesFunction.Arn}/invocations'
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthFunction.Arn}/invocations'
 
-  # Servicios ANY method
-  ServiciosMethod:
+  ServiciosGetPublicMethod:
     Type: AWS::ApiGateway::Method
     Properties:
       RestApiId: !Ref RestApi
-      ResourceId: !Ref ServiciosProxyResource
-      HttpMethod: ANY
+      ResourceId: !Ref ServiciosResource
+      HttpMethod: GET
       AuthorizationType: NONE
       Integration:
         Type: AWS_PROXY
         IntegrationHttpMethod: POST
         Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ServiciosFunction.Arn}/invocations'
 
-  # Transacciones ANY method
-  TransaccionesMethod:
+  ServiciosCategoriasResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref RestApi
+      ParentId: !Ref ServiciosResource
+      PathPart: 'categorias'
+
+  ServiciosGetCategoriasPublicMethod:
     Type: AWS::ApiGateway::Method
     Properties:
       RestApiId: !Ref RestApi
-      ResourceId: !Ref TransaccionesProxyResource
-      HttpMethod: ANY
+      ResourceId: !Ref ServiciosCategoriasResource
+      HttpMethod: GET
       AuthorizationType: NONE
       Integration:
         Type: AWS_PROXY
         IntegrationHttpMethod: POST
-        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${TransaccionesFunction.Arn}/invocations'
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ServiciosFunction.Arn}/invocations'
 
-  # Reportes ANY method
-  ReportesMethod:
+  ServiciosServicioIdParamResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref RestApi
+      ParentId: !Ref ServiciosResource
+      PathPart: '{servicio_id}'
+
+  ServiciosGetServicioIdParamPublicMethod:
     Type: AWS::ApiGateway::Method
     Properties:
       RestApiId: !Ref RestApi
-      ResourceId: !Ref ReportesProxyResource
-      HttpMethod: ANY
+      ResourceId: !Ref ServiciosServicioIdParamResource
+      HttpMethod: GET
       AuthorizationType: NONE
+      RequestParameters:
+        method.request.path.servicio_id: true
       Integration:
         Type: AWS_PROXY
         IntegrationHttpMethod: POST
-        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ReportesFunction.Arn}/invocations'
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ServiciosFunction.Arn}/invocations'
 
-  # ============================================================================
-  # API GATEWAY DEPLOYMENT
-  # ============================================================================
-  
+  # ==========================================================================
+  # Despliegue (crea el stage 'prod')
+  # ==========================================================================
   ApiDeployment:
     Type: AWS::ApiGateway::Deployment
     DependsOn:
-      - AuthMethod
-      - ClientesMethod
-      - ServiciosMethod
-      - TransaccionesMethod
-      - ReportesMethod
+      - AuthProxyMethod
+      - ClientesProxyMethod
+      - ServiciosProxyMethod
+      - TransaccionesProxyMethod
+      - ReportesProxyMethod
+      - AuthPostRegisterPublicMethod
+      - AuthPostLoginPublicMethod
+      - ServiciosGetPublicMethod
+      - ServiciosGetCategoriasPublicMethod
+      - ServiciosGetServicioIdParamPublicMethod
     Properties:
       RestApiId: !Ref RestApi
       StageName: 'prod'
@@ -378,18 +507,13 @@ Outputs:
     Value: !Sub 'https://${RestApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
     Export:
       Name: !Sub '${EnvironmentName}-ApiUrl'
-
   AuthFunctionArn:
     Value: !GetAtt AuthFunction.Arn
-  
   ClientesFunctionArn:
     Value: !GetAtt ClientesFunction.Arn
-  
   ServiciosFunctionArn:
     Value: !GetAtt ServiciosFunction.Arn
-  
   TransaccionesFunctionArn:
     Value: !GetAtt TransaccionesFunction.Arn
-  
   ReportesFunctionArn:
     Value: !GetAtt ReportesFunction.Arn

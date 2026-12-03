@@ -10,8 +10,8 @@ Parameters:
   JWTSecretKey:
     Type: String
     NoEcho: true
-    Default: 'kiro-migration-secret-key-change-in-production'
-    Description: 'JWT secret key (mismo que el monolito Flask)'
+    MinLength: 32
+    Description: 'JWT secret key (el MISMO JWT_SECRET_KEY que firma los tokens). Sin valor por defecto: debe indicarse al desplegar.'
 
   LambdaCodeBucket:
     Type: String
@@ -61,8 +61,6 @@ Resources:
               - Effect: Allow
                 Action:
                   - 'dynamodb:GetItem'
-                  - 'dynamodb:Query'
-                  - 'dynamodb:Scan'
                 Resource: !GetAtt TokenBlacklistTable.Arn
 
   # Lambda Authorizer Function
