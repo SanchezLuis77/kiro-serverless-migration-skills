@@ -55,6 +55,20 @@ DEFAULT_MAX_FILE_SIZE_MB = 16
 DEFAULT_ALLOWED_EXTENSIONS = "pdf,png,jpg,jpeg,docx,xlsx"
 PRESIGNED_URL_EXPIRATION = 300  # 5 minutos
 
+
+def parse_csv(raw: str, lowercase: bool = False, strip_dots: bool = False) -> List[str]:
+    """Convierte 'a, b ,,c' en ['a', 'b', 'c']: sin espacios, sin vacíos y sin repetidos."""
+    items: List[str] = []
+    for item in raw.split(","):
+        item = item.strip()
+        if strip_dots:
+            item = item.lstrip(".")
+        if lowercase:
+            item = item.lower()
+        if item and item not in items:
+            items.append(item)
+    return items
+
 # ---------------------------------------------------------------------------
 # === ManifestLoader ===
 # Responsabilidad: cargar y validar el migration-manifest.json
@@ -147,7 +161,12 @@ class S3TemplateGenerator:
         """
         Retorna el template CloudFormation como string YAML.
         """
-        origins_yaml = "\n          ".join(f"- '{origin}'" for origin in self.allowed_origins)
+        # Cada origen va en su propia línea, con la sangría que exige YAML bajo AllowedOrigins.
+        # Las comillas simples se duplican para que el valor siga siendo un escalar válido.
+        origins_yaml = "\n".join(
+            "              - '{}'".format(origin.replace("'", "''"))
+            for origin in self.allowed_origins
+        )
 
         template = f"""
 AWSTemplateFormatVersion: '2010-09-09'
@@ -186,7 +205,6 @@ Resources:
           - AllowedOrigins:
 {origins_yaml}
             AllowedMethods:
-              - PUT
               - POST
             AllowedHeaders:
               - '*'
@@ -274,7 +292,7 @@ class LambdaTemplateGenerator:
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Lambda para generación de presigned URLs (S3 uploads).
+  Lambda para generación de presigned POST (S3 uploads).
   Generado por Skill 04 — Upload Migrator.
 
 Parameters:
@@ -321,7 +339,6 @@ Resources:
             - Effect: Allow
               Action:
                 - s3:PutObject
-                - s3:GetObject
               Resource:
                 Fn::Sub:
                   - '${{BucketArn}}/*'
@@ -369,79 +386,85 @@ Outputs:
 # Responsabilidad: generar el código Python de la Lambda
 # ---------------------------------------------------------------------------
 
-class LambdaCodeGenerator:
-    """
-    Genera lambda_function.py para presigned URLs.
-    """
-
-    def generate_handler(self) -> str:
-        """
-        Retorna el código Python del handler de Lambda.
-        """
-        code = """
+_PRESIGNED_HANDLER_SOURCE = r'''
 import json
 import os
-import boto3
+import re
 import uuid
-from datetime import datetime
-from typing import Dict, Any, Optional
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+import boto3
+from botocore.config import Config
 
 # Configuración desde variables de entorno
 BUCKET_NAME = os.environ['BUCKET_NAME']
 MAX_FILE_SIZE_MB = int(os.environ.get('MAX_FILE_SIZE_MB', '16'))
-ALLOWED_EXTENSIONS = os.environ.get('ALLOWED_EXTENSIONS', 'pdf,png,jpg,jpeg,docx').split(',')
 URL_EXPIRATION_SECONDS = int(os.environ.get('URL_EXPIRATION_SECONDS', '300'))
 
-s3_client = boto3.client('s3')
+
+def parse_extensions(raw: str) -> List[str]:
+    """Normaliza 'pdf, .PNG ,' a ['pdf', 'png']."""
+    cleaned = (item.strip().lstrip('.').lower() for item in raw.split(','))
+    return [item for item in cleaned if item]
+
+
+ALLOWED_EXTENSIONS = parse_extensions(os.environ.get('ALLOWED_EXTENSIONS', 'pdf,png,jpg,jpeg,docx'))
+
+CONTENT_TYPE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$')
+
+# Firma SigV4 y endpoint regional: con el endpoint global, S3 responde 307 para buckets
+# fuera de us-east-1 y el navegador no repite un POST multipart.
+s3_client = boto3.client(
+    's3',
+    region_name=os.environ.get('AWS_REGION') or os.environ.get('AWS_DEFAULT_REGION'),
+    config=Config(signature_version='s3v4'),
+)
 
 
 def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
-    \"\"\"
+    """
     Handler principal de Lambda.
-    
+
     Query params esperados:
       - filename: nombre del archivo (requerido)
-      - content_type: MIME type (opcional, inferido de extensión)
-    
-    Retorna presigned URL para PUT directo a S3.
-    \"\"\"
+      - content_type: MIME type (opcional, inferido de la extensión)
+
+    Devuelve un POST firmado para subir directo a S3. S3 valida en el servidor, con la
+    política firmada: el bucket, la clave exacta, el Content-Type y el tamaño del archivo
+    (content-length-range).
+    """
     try:
-        # Extraer parámetros
         params = event.get('queryStringParameters') or {}
         filename = params.get('filename')
-        content_type = params.get('content_type')
-        
         if not filename:
             return error_response(400, "Falta parámetro 'filename'")
-        
-        # Validar extensión
-        extension = filename.rsplit('.', 1)[-1].lower() if '.' in filename else None
+
+        extension = get_extension(filename)
         if not extension or extension not in ALLOWED_EXTENSIONS:
             return error_response(
                 400,
                 f"Extensión no permitida. Permitidas: {', '.join(ALLOWED_EXTENSIONS)}"
             )
-        
-        # Inferir content_type si no se proporciona
-        if not content_type:
-            content_type = infer_content_type(extension)
-        
-        # Generar key única en S3
-        file_key = generate_s3_key(filename)
-        
-        # Generar presigned URL
-        presigned_url = s3_client.generate_presigned_url(
-            'put_object',
-            Params={
-                'Bucket': BUCKET_NAME,
-                'Key': file_key,
-                'ContentType': content_type,
-                'ContentLengthRange': [0, MAX_FILE_SIZE_MB * 1024 * 1024]
-            },
-            ExpiresIn=URL_EXPIRATION_SECONDS
+
+        content_type = params.get('content_type') or infer_content_type(extension)
+        if not CONTENT_TYPE_RE.match(content_type):
+            return error_response(400, "content_type inválido")
+
+        file_key = generate_s3_key(filename, extension)
+        max_bytes = MAX_FILE_SIZE_MB * 1024 * 1024
+
+        presigned = s3_client.generate_presigned_post(
+            Bucket=BUCKET_NAME,
+            Key=file_key,
+            Fields={'Content-Type': content_type},
+            Conditions=[
+                {'Content-Type': content_type},
+                ['content-length-range', 1, max_bytes],
+            ],
+            ExpiresIn=URL_EXPIRATION_SECONDS,
         )
-        
-        # Respuesta exitosa
+
         return {
             'statusCode': 200,
             'headers': {
@@ -449,32 +472,54 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
                 'Access-Control-Allow-Origin': '*'
             },
             'body': json.dumps({
-                'upload_url': presigned_url,
+                'upload_url': presigned['url'],
+                'fields': presigned['fields'],
                 'file_key': file_key,
                 'expires_in': URL_EXPIRATION_SECONDS,
                 'max_file_size_mb': MAX_FILE_SIZE_MB
             })
         }
-    
+
     except Exception as e:
         print(f"ERROR: {str(e)}")
         return error_response(500, "Error interno del servidor")
 
 
-def generate_s3_key(filename: str) -> str:
-    \"\"\"
+def base_name(filename: str) -> str:
+    """Último segmento de una ruta, con separadores de Unix o Windows."""
+    return re.split(r'[\\/]', filename)[-1]
+
+
+def get_extension(filename: str) -> Optional[str]:
+    """Extensión en minúsculas, o None si el nombre no tiene."""
+    base = base_name(filename)
+    if '.' not in base:
+        return None
+    return base.rsplit('.', 1)[-1].strip().lower() or None
+
+
+def safe_filename(filename: str, extension: str) -> str:
+    """Nombre apto para una clave de S3: sin rutas, sin caracteres de control ni especiales."""
+    base = base_name(filename)
+    stem = base.rsplit('.', 1)[0] if '.' in base else base
+    stem = re.sub(r'[^A-Za-z0-9._-]', '_', stem).lstrip('.')[:100] or 'archivo'
+    return f"{stem}.{extension}"
+
+
+def generate_s3_key(filename: str, extension: str) -> str:
+    """
     Genera una key única en S3 para evitar colisiones.
-    Formato: uploads/{uuid}/{filename}
-    \"\"\"
+    Formato: uploads/{YYYYMMDD}/{uuid}/{nombre-seguro}
+    """
     unique_id = str(uuid.uuid4())
-    timestamp = datetime.utcnow().strftime('%Y%m%d')
-    return f"uploads/{timestamp}/{unique_id}/{filename}"
+    day = datetime.now(timezone.utc).strftime('%Y%m%d')
+    return f"uploads/{day}/{unique_id}/{safe_filename(filename, extension)}"
 
 
 def infer_content_type(extension: str) -> str:
-    \"\"\"
+    """
     Infiere el Content-Type basado en la extensión.
-    \"\"\"
+    """
     content_types = {
         'pdf': 'application/pdf',
         'png': 'image/png',
@@ -489,9 +534,9 @@ def infer_content_type(extension: str) -> str:
 
 
 def error_response(status_code: int, message: str) -> Dict[str, Any]:
-    \"\"\"
+    """
     Retorna una respuesta de error estandarizada.
-    \"\"\"
+    """
     return {
         'statusCode': status_code,
         'headers': {
@@ -502,8 +547,19 @@ def error_response(status_code: int, message: str) -> Dict[str, Any]:
             'error': message
         })
     }
-"""
-        return textwrap.dedent(code).strip()
+'''
+
+
+class LambdaCodeGenerator:
+    """
+    Genera el código Python de la Lambda de URLs firmadas.
+    """
+
+    def generate_handler(self) -> str:
+        """
+        Retorna el código Python del handler de Lambda.
+        """
+        return textwrap.dedent(_PRESIGNED_HANDLER_SOURCE).strip() + "\n"
 
     def generate_requirements(self) -> str:
         """
@@ -522,8 +578,15 @@ class MigrationGuideGenerator:
     Genera guía de migración para el cliente (breaking changes).
     """
 
-    def __init__(self, upload_endpoints: List[Dict[str, Any]]) -> None:
+    def __init__(
+        self,
+        upload_endpoints: List[Dict[str, Any]],
+        max_file_size_mb: int = DEFAULT_MAX_FILE_SIZE_MB,
+        allowed_extensions: str = DEFAULT_ALLOWED_EXTENSIONS,
+    ) -> None:
         self.upload_endpoints = upload_endpoints
+        self.max_file_size_mb = max_file_size_mb
+        self.allowed_extensions = parse_csv(allowed_extensions, lowercase=True, strip_dots=True)
 
     def generate(self) -> str:
         """
@@ -534,10 +597,12 @@ class MigrationGuideGenerator:
             for ep in self.upload_endpoints
         )
 
+        extensions_js = "[" + ", ".join(f"'{e}'" for e in self.allowed_extensions) + "]"
+
         guide = f"""
 # Guía de Migración — Uploads a S3
 
-**⚠️ BREAKING CHANGE:** El flujo de upload de archivos cambia de 1 paso (multipart/form-data) a 2 pasos (presigned URL + PUT directo a S3).
+**⚠️ BREAKING CHANGE:** El flujo de upload de archivos cambia de 1 paso (multipart/form-data al backend) a 3 pasos (pedir un POST firmado, subir directo a S3 con `multipart/form-data` y registrar el archivo).
 
 ---
 
@@ -578,27 +643,31 @@ console.log('Archivo subido:', result.url);
 
 ## Flujo DESPUÉS (serverless)
 
+El endpoint de URLs firmadas es `GET <ApiEndpoint>?filename=...`, donde `ApiEndpoint` es la salida
+del stack `upload-lambda-stack` (termina en `/upload-url`).
+
 ```javascript
-// Paso 1: Solicitar presigned URL
+// Paso 1: Solicitar un POST firmado
 const response1 = await fetch(
-  `/api/transacciones/123/adjunto/upload-url?filename=${{encodeURIComponent(file.name)}}`,
-  {{
-    headers: {{ 'Authorization': `Bearer ${{token}}` }}
-  }}
+  `${{UPLOAD_API_ENDPOINT}}?filename=${{encodeURIComponent(file.name)}}&content_type=${{encodeURIComponent(file.type)}}`
 );
 
-const {{ upload_url, file_key, expires_in }} = await response1.json();
+const {{ upload_url, fields, file_key }} = await response1.json();
 
-// Paso 2: Upload directo a S3 (sin token, URL firmada)
+// Paso 2: Upload directo a S3 (multipart/form-data; sin token, la política va firmada)
+const formData = new FormData();
+for (const [name, value] of Object.entries(fields)) {{
+  formData.append(name, value);
+}}
+// S3 ignora todo lo que venga después del campo "file": debe ir al final.
+formData.append('file', file);
+
 const response2 = await fetch(upload_url, {{
-  method: 'PUT',
-  body: file,
-  headers: {{
-    'Content-Type': file.type
-  }}
+  method: 'POST',
+  body: formData
 }});
 
-if (!response2.ok) {{
+if (response2.status !== 204) {{
   throw new Error('Error al subir archivo a S3');
 }}
 
@@ -625,19 +694,21 @@ console.log('Archivo registrado en BD:', result);
 - ⚠️ Tres requests (más complejo)
 - ✅ NO consume bandwidth del backend
 - ✅ Sin timeouts (S3 maneja archivos grandes)
+- ✅ S3 rechaza en el servidor los archivos que superan el tamaño máximo (`content-length-range` de la política firmada)
 - ✅ Progress tracking con `xhr.upload.onprogress`
-- ✅ Más rápido (sin proxy)
 - ✅ Más escalable (S3 maneja millones de uploads concurrentes)
+
+**Importante:** el campo `Content-Type` incluido en `fields` debe enviarse tal cual; la política lo fija.
 
 ---
 
 ## Implementación con Progress Tracking
 
 ```javascript
-function uploadFileWithProgress(file, presignedUrl, onProgress) {{
+function uploadFileWithProgress(file, uploadUrl, fields, onProgress) {{
   return new Promise((resolve, reject) => {{
     const xhr = new XMLHttpRequest();
-    
+
     // Configurar evento de progreso
     xhr.upload.addEventListener('progress', (e) => {{
       if (e.lengthComputable) {{
@@ -645,30 +716,35 @@ function uploadFileWithProgress(file, presignedUrl, onProgress) {{
         onProgress(percentComplete);
       }}
     }});
-    
-    // Configurar evento de completado
+
+    // S3 responde 204 No Content cuando acepta el archivo
     xhr.addEventListener('load', () => {{
-      if (xhr.status === 200) {{
+      if (xhr.status === 204) {{
         resolve();
       }} else {{
         reject(new Error(`Upload falló: ${{xhr.status}}`));
       }}
     }});
-    
+
     // Configurar evento de error
     xhr.addEventListener('error', () => {{
       reject(new Error('Error de red al subir archivo'));
     }});
-    
+
+    const formData = new FormData();
+    for (const [name, value] of Object.entries(fields)) {{
+      formData.append(name, value);
+    }}
+    formData.append('file', file);
+
     // Enviar request
-    xhr.open('PUT', presignedUrl);
-    xhr.setRequestHeader('Content-Type', file.type);
-    xhr.send(file);
+    xhr.open('POST', uploadUrl);
+    xhr.send(formData);
   }});
 }}
 
 // Uso:
-await uploadFileWithProgress(file, upload_url, (progress) => {{
+await uploadFileWithProgress(file, upload_url, fields, (progress) => {{
   console.log(`Progreso: ${{progress.toFixed(1)}}%`);
   updateProgressBar(progress);
 }});
@@ -678,24 +754,24 @@ await uploadFileWithProgress(file, upload_url, (progress) => {{
 
 ## Manejo de Errores
 
-### Error 403: URL expirada
+### Error 403: política expirada o rechazada
 
 ```javascript
-try {{
-  await fetch(upload_url, {{ method: 'PUT', body: file }});
-}} catch (error) {{
-  if (error.status === 403) {{
-    // La URL expiró (5 minutos), solicitar una nueva
-    console.error('URL expirada, reintentando...');
-    // Volver al Paso 1
-  }}
+const response = await fetch(upload_url, {{ method: 'POST', body: formData }});
+if (response.status === 403) {{
+  // La política expiró (5 minutos) o el archivo no cumple sus condiciones.
+  // Solicitar un POST firmado nuevo (volver al Paso 1).
 }}
 ```
+
+### Error 400 de S3: archivo fuera de límites
+
+S3 responde 400 (`EntityTooLarge` / `EntityTooSmall`) si el archivo pesa más del máximo o está vacío.
 
 ### Error de tamaño de archivo
 
 ```javascript
-const MAX_FILE_SIZE_MB = 16;
+const MAX_FILE_SIZE_MB = {self.max_file_size_mb};
 
 if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {{
   alert(`Archivo muy grande. Máximo: ${{MAX_FILE_SIZE_MB}} MB`);
@@ -706,7 +782,7 @@ if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {{
 ### Error de extensión no permitida
 
 ```javascript
-const ALLOWED_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'docx'];
+const ALLOWED_EXTENSIONS = {extensions_js};
 const extension = file.name.split('.').pop().toLowerCase();
 
 if (!ALLOWED_EXTENSIONS.includes(extension)) {{
@@ -722,7 +798,7 @@ if (!ALLOWED_EXTENSIONS.includes(extension)) {{
 Si no puedes cambiar el cliente inmediatamente:
 
 1. **Opción A: Mantener ambos flujos**
-   - Nuevo endpoint: `GET /adjunto/upload-url` (presigned)
+   - Nuevo endpoint: `GET <ApiEndpoint>/upload-url` (POST firmado)
    - Endpoint legacy: `POST /adjunto` (proxy a S3)
    - Migrar clientes gradualmente
 
@@ -735,7 +811,7 @@ Si no puedes cambiar el cliente inmediatamente:
 
 ## Checklist de Migración
 
-- [ ] Actualizar código del cliente para flujo de 3 pasos
+- [ ] Actualizar código del cliente para el flujo de 3 pasos (POST firmado a S3)
 - [ ] Implementar progress tracking (opcional)
 - [ ] Añadir validación de extensión en el frontend
 - [ ] Añadir validación de tamaño en el frontend
@@ -764,8 +840,9 @@ class DeploymentGuideGenerator:
     Genera guía de despliegue completa.
     """
 
-    def __init__(self, bucket_name: str) -> None:
+    def __init__(self, bucket_name: str, max_file_size_mb: int = DEFAULT_MAX_FILE_SIZE_MB) -> None:
         self.bucket_name = bucket_name
+        self.max_file_size_mb = max_file_size_mb
 
     def generate(self) -> str:
         """
@@ -843,7 +920,7 @@ API_URL=$(aws cloudformation describe-stacks \\
 
 echo "API Endpoint: $API_URL"
 
-# Test: solicitar presigned URL
+# Test: solicitar un POST firmado
 curl "$API_URL?filename=test.pdf"
 ```
 
@@ -852,7 +929,7 @@ curl "$API_URL?filename=test.pdf"
 ## Paso 3 — Probar Upload End-to-End
 
 ```bash
-# 1. Solicitar presigned URL
+# 1. Solicitar un POST firmado
 RESPONSE=$(curl -s "$API_URL?filename=test.pdf")
 UPLOAD_URL=$(echo $RESPONSE | jq -r '.upload_url')
 FILE_KEY=$(echo $RESPONSE | jq -r '.file_key')
@@ -860,13 +937,17 @@ FILE_KEY=$(echo $RESPONSE | jq -r '.file_key')
 echo "Upload URL: $UPLOAD_URL"
 echo "File Key: $FILE_KEY"
 
-# 2. Subir archivo usando la URL
-curl -X PUT "$UPLOAD_URL" \\
-  --upload-file test.pdf \\
-  -H "Content-Type: application/pdf"
+# 2. Subir el archivo: cada campo de la política va como -F, y "file" va AL FINAL
+FIELDS=$(echo $RESPONSE | jq -r '.fields | to_entries[] | "-F \(.key)=\(.value)"')
+curl -X POST "$UPLOAD_URL" $FIELDS -F "file=@test.pdf;type=application/pdf"
+# Esperado: HTTP 204 (sin cuerpo)
 
 # 3. Verificar que el archivo está en S3
 aws s3 ls s3://{self.bucket_name}-dev/$FILE_KEY
+
+# 4. Comprobar que S3 rechaza un archivo demasiado grande (debe responder 400 EntityTooLarge)
+head -c $(( {self.max_file_size_mb} * 1024 * 1024 + 1 )) /dev/zero > grande.pdf
+curl -X POST "$UPLOAD_URL" $FIELDS -F "file=@grande.pdf;type=application/pdf"
 ```
 
 ---
@@ -909,7 +990,7 @@ sam logs --stack-name upload-lambda-stack --filter "ERROR"
 ### Métricas de S3
 
 ```bash
-# Número de requests PUT
+# Número de objetos en el bucket
 aws cloudwatch get-metric-statistics \\
   --namespace AWS/S3 \\
   --metric-name NumberOfObjects \\
@@ -938,7 +1019,7 @@ aws cloudwatch get-metric-statistics \\
 
 ### Error: "Access Denied" al subir a presigned URL
 
-**Causa:** IAM policy de Lambda no permite `s3:PutObject`
+**Causa:** IAM policy de Lambda no permite `s3:PutObject` (la política firmada se ejecuta con los permisos de la Lambda)
 
 **Solución:**
 ```bash
@@ -963,14 +1044,14 @@ aws s3api put-bucket-cors \\
   --cors-configuration file://cors.json
 ```
 
-### Error: "SignatureDoesNotMatch" en presigned URL
+### Error: "AccessDenied" o "SignatureDoesNotMatch" al subir con el POST firmado
 
-**Causa:** Cliente modificó la URL o headers
+**Causa:** Cliente modificó los campos de la política, cambió el `Content-Type` o envió `file` antes que el resto de campos
 
 **Solución:**
-- NO modificar la URL retornada por Lambda
-- Usar exactamente el `Content-Type` indicado
-- La URL expira en 5 minutos
+- Enviar TODOS los campos de `fields` sin modificarlos
+- Agregar el campo `file` al final del formulario
+- La política expira en 5 minutos: pide una nueva si ya pasó el tiempo
 
 ---
 
@@ -1153,7 +1234,14 @@ def main() -> int:
     # Paso 2: Generar templates
     print(f"\n🔧 Generando templates CloudFormation...")
     
-    allowed_origins = args.allowed_origins.split(',')
+    allowed_origins = parse_csv(args.allowed_origins)
+    allowed_extensions = ",".join(parse_csv(args.allowed_extensions, lowercase=True, strip_dots=True))
+    if not allowed_origins:
+        print("\n❌ --allowed-origins no contiene ningún origen.")
+        return 1
+    if not allowed_extensions:
+        print("\n❌ --allowed-extensions no contiene ninguna extensión.")
+        return 1
     
     s3_gen = S3TemplateGenerator(args.bucket_name, allowed_origins)
     s3_template = s3_gen.generate()
@@ -1161,7 +1249,7 @@ def main() -> int:
     lambda_gen = LambdaTemplateGenerator(
         bucket_stack_name="upload-s3-stack",
         max_file_size_mb=args.max_file_size,
-        allowed_extensions=args.allowed_extensions,
+        allowed_extensions=allowed_extensions,
         expiration_seconds=PRESIGNED_URL_EXPIRATION
     )
     lambda_template = lambda_gen.generate()
@@ -1174,10 +1262,12 @@ def main() -> int:
 
     # Paso 4: Generar guías
     print(f"📖 Generando guías de migración y despliegue...")
-    migration_gen = MigrationGuideGenerator(upload_endpoints)
+    migration_gen = MigrationGuideGenerator(
+        upload_endpoints, args.max_file_size, allowed_extensions
+    )
     migration_guide = migration_gen.generate()
 
-    deployment_gen = DeploymentGuideGenerator(args.bucket_name)
+    deployment_gen = DeploymentGuideGenerator(args.bucket_name, args.max_file_size)
     deployment_guide = deployment_gen.generate()
 
     # Paso 5: Escribir archivos
@@ -1202,11 +1292,11 @@ def main() -> int:
     print("=" * 70)
     print(f"\n📦 Infraestructura generada:")
     print(f"   • S3 bucket: {args.bucket_name}")
-    print(f"   • Presigned URL expiration: {PRESIGNED_URL_EXPIRATION}s (5 minutos)")
+    print(f"   • Presigned POST expiration: {PRESIGNED_URL_EXPIRATION}s (5 minutos)")
     print(f"   • Max file size: {args.max_file_size} MB")
-    print(f"   • Allowed extensions: {args.allowed_extensions}")
+    print(f"   • Allowed extensions: {allowed_extensions}")
     print(f"\n⚠️  BREAKING CHANGE:")
-    print(f"   El flujo de upload cambia de 1 paso a 2 pasos.")
+    print(f"   El flujo de upload pasa de 1 request al backend a 3 pasos (POST firmado a S3).")
     print(f"   Lee MIGRATION_GUIDE.md para detalles.\n")
     print(f"📚 Siguiente paso:")
     print(f"   1. Lee {args.output}/DEPLOYMENT_GUIDE.md")

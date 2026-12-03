@@ -11,7 +11,7 @@
 
 Skill 04 genera la infraestructura serverless para migrar uploads de archivos desde filesystem local (Flask) a Amazon S3 con presigned URLs. Resuelve el anti-patrón **AP-local-filesystem** detectado en el monolito.
 
-**Resultado:** Infraestructura CloudFormation + Lambda + guías de migración para transformar uploads de 1 paso (multipart) a 2 pasos (presigned URL).
+**Resultado:** Infraestructura CloudFormation + Lambda + guías de migración para transformar uploads de 1 paso (multipart al backend) a 3 pasos (POST firmado a S3).
 
 ---
 
@@ -100,7 +100,7 @@ generate_uploads.py
 - `UploadBucket` (AWS::S3::Bucket)
   - Versionamiento: Enabled
   - Cifrado: AES256
-  - CORS: PUT/POST desde orígenes configurables
+  - CORS: POST desde orígenes configurables
   - Public access: Bloqueado
   - Lifecycle: Eliminar versiones antiguas (90 días)
 
@@ -120,7 +120,7 @@ generate_uploads.py
   - Runtime: Python 3.11
   - Memory: 256 MB
   - Timeout: 10 segundos
-  - IAM: s3:PutObject, s3:GetObject
+  - IAM: s3:PutObject (mínimo privilegio)
 
 - `PresignedApi` (AWS::Serverless::Api)
   - Stage: dev/staging/prod
@@ -142,7 +142,7 @@ def lambda_handler(event, context):
     """
     Handler principal.
     Query params: filename (required), content_type (optional)
-    Retorna: presigned_url, file_key, expires_in
+    Retorna: upload_url, fields, file_key, expires_in, max_file_size_mb
     """
     
 def generate_s3_key(filename: str) -> str:
@@ -164,12 +164,12 @@ def error_response(status_code: int, message: str):
 **Validaciones implementadas:**
 - ✅ Parámetro `filename` requerido
 - ✅ Extensión del archivo contra whitelist
-- ✅ Tamaño máximo del archivo (ContentLengthRange)
+- ✅ Tamaño máximo del archivo (`content-length-range` en la política firmada; lo impone S3)
 - ✅ Inferencia de Content-Type si no se proporciona
 
 **Seguridad:**
-- ✅ Presigned URL válida solo 5 minutos
-- ✅ Puede usarse solo UNA vez (PUT idempotente)
+- ✅ Política firmada válida solo 5 minutos
+- ✅ La política fija bucket, clave exacta y `Content-Type`; el nombre del archivo se sanea
 - ✅ S3 bucket NO es público
 - ✅ CORS configurado explícitamente
 
@@ -214,7 +214,7 @@ def error_response(status_code: int, message: str):
        ▼
 ┌──────────────────────┐
 │  API Gateway         │
-│  + Lambda Authorizer │
+│  (sin authorizer: ver│
 └──────────┬───────────┘
            │
            │ 2. Validar JWT, extraer userId
@@ -224,18 +224,18 @@ def error_response(status_code: int, message: str):
 │ Generator              │
 │                        │
 │ • Valida extensión     │
-│ • Valida tamaño        │
+│ • Sanea el nombre      │
 │ • Genera S3 key única  │
-│ • Genera presigned URL │
+│ • Genera POST firmado  │
 └──────────┬─────────────┘
            │
-           │ 3. Retorna presigned_url + file_key
+           │ 3. Retorna upload_url + fields + file_key
            ▼
 ┌──────────────┐
 │   Cliente    │ ───────────────────────┐
 └──────────────┘                        │
                                         │
-                                        │ 4. PUT <presigned_url>
+                                        │ 4. POST <upload_url> (multipart: fields + file)
                                         │    Body: <archivo binario>
                                         │    Content-Type: image/jpeg
                                         ▼
@@ -248,11 +248,11 @@ def error_response(status_code: int, message: str):
                                   └─────────────────┘
 ```
 
-### Breaking Change: 1 paso → 2 pasos
+### Breaking Change: 1 paso → 3 pasos
 
 | Aspecto | ANTES (monolito) | DESPUÉS (serverless) |
 |---------|------------------|----------------------|
-| **Número de requests** | 1 (POST multipart) | 2 (GET presigned + PUT S3) |
+| **Número de requests** | 1 (POST multipart al backend) | 3 (GET POST firmado + POST a S3 + registro) |
 | **Bandwidth backend** | Alto (archivo pasa por servidor) | Cero (upload directo) |
 | **Timeout** | Frecuente en archivos >10 MB | No hay (S3 maneja archivos grandes) |
 | **Escalabilidad** | Limitada por servidor | Ilimitada (S3) |

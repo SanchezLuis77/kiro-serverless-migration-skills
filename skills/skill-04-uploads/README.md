@@ -110,10 +110,10 @@ El monolito Flask usa `archivo.save('/uploads/file.jpg')` para guardar archivos 
 ┌────────────┐     1. GET /upload-url     ┌────────────────┐
 │  Cliente   │ ───────────────────────────> │ Lambda Presigned│
 │  (Browser) │ <─────────────────────────  │ URL Generator   │
-└────────────┘     2. presigned_url       └────────────────┘
+└────────────┘     2. upload_url + fields  └────────────────┘
       │
-      │ 3. PUT <presigned_url>
-      │    (upload directo)
+      │ 3. POST <upload_url> (multipart/form-data
+      │    con los campos firmados + file)
       ▼
 ┌─────────────────┐
 │   S3 Bucket     │
@@ -126,7 +126,7 @@ El monolito Flask usa `archivo.save('/uploads/file.jpg')` para guardar archivos 
 
 ## Breaking Changes
 
-⚠️ **IMPORTANTE:** El flujo de upload cambia de 1 paso (multipart/form-data) a 2 pasos (presigned URL + PUT directo a S3).
+⚠️ **IMPORTANTE:** El flujo de upload cambia de 1 paso (multipart/form-data al backend) a 3 pasos (POST firmado, subida directa a S3 y registro en el backend).
 
 ### ANTES (monolito):
 
@@ -144,17 +144,16 @@ await fetch('/api/transacciones/123/adjunto', {
 ### DESPUÉS (serverless):
 
 ```javascript
-// Paso 1: Solicitar presigned URL
-const { upload_url, file_key } = await fetch(
-  '/api/transacciones/123/adjunto/upload-url?filename=foto.jpg'
+// Paso 1: Solicitar un POST firmado (UPLOAD_API_ENDPOINT = salida ApiEndpoint del stack)
+const { upload_url, fields, file_key } = await fetch(
+  `${UPLOAD_API_ENDPOINT}?filename=foto.jpg&content_type=image/jpeg`
 ).then(r => r.json());
 
-// Paso 2: Upload directo a S3 (sin token, URL firmada)
-await fetch(upload_url, {
-  method: 'PUT',
-  body: file,
-  headers: { 'Content-Type': file.type }
-});
+// Paso 2: Upload directo a S3 (multipart/form-data; la política va firmada)
+const formData = new FormData();
+for (const [name, value] of Object.entries(fields)) formData.append(name, value);
+formData.append('file', file);   // S3 ignora lo que venga después de "file"
+await fetch(upload_url, { method: 'POST', body: formData });   // 204 si S3 lo acepta
 
 // Paso 3: Notificar al backend
 await fetch('/api/transacciones/123/adjunto', {
@@ -207,7 +206,7 @@ Kiro: [activa Skill 04]
 ```
 Usuario: "cómo funciona el upload en serverless?"
 Kiro: [activa Skill 04]
-      [explica flujo de presigned URLs]
+      [explica el flujo de POST firmado a S3]
       [muestra código de ejemplo]
       [recomienda best practices]
 ```

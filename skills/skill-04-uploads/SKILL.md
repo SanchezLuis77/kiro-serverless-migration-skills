@@ -107,14 +107,13 @@ Presenta la siguiente información de forma estructurada:
    
    **DESPUÉS (serverless):**
    ```bash
-   # Paso 1: Solicitar presigned URL
-   GET /api/transacciones/{id}/adjunto/upload-url?filename=foto.jpg
-   Response: {"upload_url": "https://s3...", "file_key": "uploads/..."}
+   # Paso 1: Solicitar un POST firmado
+   GET <ApiEndpoint>?filename=foto.jpg
+   Response: {"upload_url": "https://s3...", "fields": {...}, "file_key": "uploads/..."}
    
-   # Paso 2: Cliente sube directamente a S3
-   PUT <upload_url>
-   Content-Type: image/jpeg
-   Body: <archivo binario>
+   # Paso 2: Cliente sube directamente a S3 (multipart/form-data)
+   POST <upload_url>
+   Body: cada campo de "fields" + el campo "file" AL FINAL
    
    # Paso 3: Notificar al backend que el upload completó
    POST /api/transacciones/{id}/adjunto
@@ -145,19 +144,17 @@ fetch(`/api/transacciones/${id}/adjunto`, {
 
 #### DESPUÉS (serverless):
 \`\`\`javascript
-// Paso 1: Solicitar presigned URL
+// Paso 1: Solicitar un POST firmado (UPLOAD_API_ENDPOINT = salida ApiEndpoint del stack)
 const response1 = await fetch(
-  `/api/transacciones/${id}/adjunto/upload-url?filename=${file.name}`,
-  { headers: { 'Authorization': `Bearer ${token}` } }
+  `${UPLOAD_API_ENDPOINT}?filename=${encodeURIComponent(file.name)}`
 );
-const { upload_url, file_key } = await response1.json();
+const { upload_url, fields, file_key } = await response1.json();
 
-// Paso 2: Upload directo a S3 (sin token, URL firmada)
-await fetch(upload_url, {
-  method: 'PUT',
-  body: file,
-  headers: { 'Content-Type': file.type }
-});
+// Paso 2: Upload directo a S3 (multipart/form-data; la política va firmada)
+const formData = new FormData();
+for (const [name, value] of Object.entries(fields)) formData.append(name, value);
+formData.append('file', file);   // debe ir al final
+await fetch(upload_url, { method: 'POST', body: formData });
 
 // Paso 3: Notificar al backend
 await fetch(`/api/transacciones/${id}/adjunto`, {
@@ -224,29 +221,28 @@ await fetch(`/api/transacciones/${id}/adjunto`, {
 | Backup manual | S3 Versioning + Cross-Region Replication |
 | Tamaño limitado por disco | Ilimitado |
 
-**Flujo de presigned URL:**
-
+**Flujo de POST firmado (presigned POST):**
 ```python
-# Lambda genera URL firmada
-s3_client = boto3.client('s3')
-presigned_url = s3_client.generate_presigned_url(
-    'put_object',
-    Params={
-        'Bucket': bucket_name,
-        'Key': f'uploads/{uuid4()}/{filename}',
-        'ContentType': content_type
-    },
+# Lambda genera una política firmada
+s3_client = boto3.client('s3', config=Config(signature_version='s3v4'))
+presigned = s3_client.generate_presigned_post(
+    Bucket=bucket_name,
+    Key=f'uploads/{fecha}/{uuid4()}/{nombre_seguro}',
+    Fields={'Content-Type': content_type},
+    Conditions=[
+        {'Content-Type': content_type},
+        ['content-length-range', 1, max_bytes],   # S3 rechaza archivos fuera de rango
+    ],
     ExpiresIn=300  # 5 minutos
 )
 
-# Cliente usa la URL para upload directo
-# PUT <presigned_url>
-# Body: <archivo binario>
+# Cliente: POST multipart a presigned['url'] con presigned['fields'] + el archivo
 ```
 
 **Seguridad:**
 - ✅ URL firmada válida solo 5 minutos
-- ✅ Puede usarse solo UNA vez (por la naturaleza de PUT)
+- ✅ S3 valida bucket, clave exacta, `Content-Type` y tamaño máximo con la política firmada
+- ✅ El nombre del archivo se sanea: la clave nunca contiene rutas ni caracteres de control
 - ✅ Cliente NO necesita credenciales AWS
 - ✅ S3 bucket NO es público (solo presigned URLs)
 
@@ -266,7 +262,7 @@ PublicAccessBlockConfiguration:
 CorsConfiguration:
   CorsRules:
     - AllowedOrigins: ['https://tu-app.com']
-      AllowedMethods: [PUT, POST]
+      AllowedMethods: [POST]
       AllowedHeaders: ['*']
       MaxAge: 3600
 ```
