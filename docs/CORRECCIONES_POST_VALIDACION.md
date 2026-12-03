@@ -24,6 +24,12 @@ una prueba que falla con el código anterior y pasa con el corregido.
 | 14 | 03 | La guía no explicaba cómo debe escribir la aplicación en la lista negra (`token_jti`, `expires_at`). | El `auth_utils.py` del código base escribe `jti` y `expira_en`, nombres que la tabla generada rechazaría. | La guía documenta el contrato de la tabla. |
 | 15 | 02 a 05 | Los Skills imprimían emojis por `stdout` sin proteger la codificación. | Con la consola de Windows (cp1252) o una tubería, `print` lanzaba `UnicodeEncodeError` y el Skill abortaba sin generar nada. Las 225 pruebas verdes de la ronda anterior solo pasaban porque el entorno tenía `PYTHONIOENCODING=utf-8`. | `stdout`/`stderr` se reconfiguran con `errors='replace'` al iniciar. Una prueba fuerza cp1252. |
 | 16 | experimento | `analyze_results.py` estimaba la cobertura como `endpoints × (plantillas .yaml / 7)`: contaba cualquier archivo `.yaml`, también los escritos a mano y la `serverless.yml` del baseline. | El 100 % de T3 no medía ningún endpoint. | `measure_coverage.py` mide endpoint por endpoint y reporta 29/29 (diseño) y 28/29 (directa). `analyze_results.py` se conserva. |
+| 17 | 02 a 05 | Los cuatro lectores de manifiesto abrían el archivo con `encoding='utf-8'`. | Un manifiesto guardado con BOM (PowerShell 5 `Set-Content -Encoding utf8`, varios editores de Windows) fallaba con `JSONDecodeError`: exit 1 en los Skills 02 y 04, exit 2 en los Skills 03 y 05. | `encoding='utf-8-sig'`. `test_manifest_bom.py` compara la salida con y sin BOM; revertir cualquiera de los cuatro lectores hace fallar la prueba. |
+| 18 | 01 a 05 | El `SKILL.md` de los cinco Skills no cumplía el estándar agentskills.io: `name` distinto del nombre de la carpeta; campos `version`, `author`, `tags` y `triggers` no permitidos; `tags: [...]` no es YAML válido para el analizador estricto. | El validador de referencia (`skills-ref`) rechazaba los cinco. No se verificó cómo reacciona Kiro a esos archivos. | `name` igual al nombre de la carpeta; `version`, `author` y `tags` pasan a `metadata`; los disparadores pasan a `description`. `test_skill_format.py` (65 pruebas) ejecuta `skills_ref.validate` y verifica las rutas de los comandos. |
+| 19 | 01 a 05 | Los comandos del `SKILL.md` usaban rutas relativas a la raíz de este repositorio (`skills/skill-0X/scripts/...`). | Instalado el Skill en `.kiro/skills/` o `~/.kiro/skills/`, esas rutas no existen. | Los comandos usan `<SKILL_DIR>/scripts/...` y el Skill 05 usa `<SKILLS_DIR>/` para sus hermanos; una nota define ambos marcadores. |
+| 20 | herramientas | El hook `.kiro/hooks/validate-skill-md.json` y el steering `.kiro/steering/skills-development.md` instruían el formato no conforme del punto 18. | Quien creara un Skill nuevo con ayuda de Kiro reproducía el defecto. | Reescritos con el formato estándar. |
+| 21 | docs | El README mostraba "progress 60 %" y "skills 3/5", marcaba los Skills 04 y 05 como "Pendiente", duplicaba la estructura y traía cifras de líneas de código y de pruebas que no coincidían con el repositorio. | La documentación contradecía el estado real. | README reescrito con cifras medidas, la sección de ejecución manual de los Skills y la de instalación en otro Kiro. |
+| 22 | repositorio | No existe archivo `LICENSE` (GitHub informa `license: null`) y el README enlazaba uno. | Enlace roto; el texto "MIT" del README no tiene respaldo en el repositorio. | Se quitó el enlace roto. No se creó la licencia: elegirla es una decisión del autor. |
 
 ## Cifras que cambian en el manifiesto
 
@@ -62,8 +68,17 @@ corrige sin actualizarla):
 **Decisión de diseño sin cambiar:** si DynamoDB falla, el authorizer permite el token (fail-open), incluso uno
 revocado. Una prueba de caracterización lo documenta.
 
-**Fuera del alcance de los Skills, pero relevante para T3:** el API desplegado usa `AuthorizationType: NONE`,
-no conecta el authorizer del Skill 03, y `redeploy_all.ps1` empaqueta el authorizer sin instalar PyJWT.
+**Fuera del alcance de los Skills, pero relevante para T3:** el API que se desplegó en la ejecución original
+usaba `AuthorizationType: NONE` y no conectaba el authorizer del Skill 03, y `redeploy_all.ps1` empaquetaba el
+authorizer sin instalar PyJWT. El empaquetado, la plantilla del API (`build_api_template.py`), el
+redespliegue y la limpieza se corrigieron en `experiment/treatment-3/` (ver `REDEPLOY.md`). **Nada de eso se
+desplegó en AWS**: las pruebas son locales y de sintaxis (`cfn-lint`); `verify_deployment.py` queda para
+confirmar el comportamiento 401/403 del API cuando se despliegue.
+
+**Otros pendientes de decisión del autor:** qué definición de cobertura usa la tesis (arriba); cómo se presenta
+T3, porque los cinco handlers desplegados son del código base (Kiro sin Skills), no salida de los Skills;
+si se corrige o se retira `deploy_infrastructure.ps1`, que en la línea 345 pasa un secreto predecible
+(`your-secret-key-change-in-production-$(Get-Random)`); qué licencia lleva el repositorio.
 
 ## Regeneración de T3 (3-dic-2026)
 
@@ -94,3 +109,8 @@ pero reescribirlo en un repositorio publicado es irreversible: queda como decisi
 python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
+
+Resultado en un entorno virtual nuevo, con `PYTHONIOENCODING`, `PYTHONUTF8` y `JWT_SECRET_KEY` sin definir
+(Windows, Python 3.11): **379 pasan, 1 se omite, 5 `xfail`** (100 s). La prueba omitida es la de bcrypt, que
+solo se ejecuta en Linux. Los flujos de GitHub Actions (`.github/workflows/validate.yml`) no se han
+observado ejecutándose en GitHub.
