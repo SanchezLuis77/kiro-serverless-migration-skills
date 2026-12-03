@@ -1,5 +1,7 @@
 # Estado Final del Proyecto - 19 de Noviembre de 2026
 
+> **Nota (3-dic-2026):** las cifras de este documento (cobertura, número de plantillas, páginas, horas) provienen de la ejecución original de T3 y fueron superadas. Los valores vigentes y la tabla de cambios están en [`experiment/treatment-3/EXECUTION_REPORT.md`](EXECUTION_REPORT.md).
+
 ## ✅ TODOS LOS OBJETIVOS CUMPLIDOS AL 100%
 
 ---

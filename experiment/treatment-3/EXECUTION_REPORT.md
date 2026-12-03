@@ -1,298 +1,177 @@
 # Treatment 3 — Kiro + Agent Skills
-## Execution Report
+## Informe de ejecución (regenerado con los Skills corregidos)
 
-**Treatment ID:** T3  
-**Treatment Name:** Kiro IDE + Agent Skills (Skills 1-5)  
-**Date:** November 9, 2026  
-**Investigator:** Luis Gerardo Sánchez Ordóñez  
-**Duration:** 11.5 hours (development) + 0.5 hours (execution)  
+**Tratamiento:** T3 — Kiro IDE + Agent Skills (Skills 1-5)
+**Investigador:** Luis Gerardo Sánchez Ordóñez
+**Ejecución original:** 17 de noviembre de 2026 (commit `8e21ac6`)
+**Regeneración:** 3 de diciembre de 2026, con los Skills corregidos (ver `docs/CORRECCIONES_POST_VALIDACION.md`)
+**Monolito:** Flask, 29 endpoints, 5 módulos, 5 modelos (el mismo de la ejecución original; verificado archivo por archivo)
 
----
-
-## Executive Summary
-
-✅ **HYPOTHESIS CONFIRMED:** Kiro + Agent Skills achieved **100% endpoint coverage** (29/29 endpoints), **3/3 critical gaps resolved**, and generated **7 syntactically valid CloudFormation templates** in a fraction of the time compared to expected baselines.
-
-**Key Results:**
-- **Coverage:** 100% (target: ≥85%) ✅
-- **Gaps Resolved:** 3/3 (GAP-01, GAP-02, GAP-03) ✅
-- **Templates Generated:** 7 (all valid) ✅
-- **Lambda Functions:** 2 (both syntactically valid) ✅
-- **Documentation:** 18 pages ✅
-- **Time:** 12 hours total (11.5h Skills development + 0.5h execution) ✅
+> **Cómo leer este informe.** La ejecución original de T3 reportó cifras que la revisión posterior no
+> pudo sostener. Este informe reemplaza esas cifras por las que salen de regenerar T3 con los Skills
+> corregidos y de medir cada endpoint. La versión original sigue disponible en el historial de git.
+> La sección 6 lista cada cambio y por qué.
 
 ---
 
-## 1. Experimental Setup
+## 1. Resumen
 
-### 1.1 Environment
+La cadena de Skills 01 a 05 genera, sin intervención manual, la infraestructura de persistencia,
+enrutamiento Strangler Fig, autenticación y uploads para los 29 endpoints del monolito. Cada
+plantilla generada es válida según `cfn-lint`, y el código Lambda generado se ejecuta y se prueba.
 
-- **Platform:** Kiro IDE (version: latest)
-- **Skills Active:** Skills 1-5 (all activated)
-- **Monolith:** Flask app with 29 endpoints, 5 modules
-- **Target:** AWS serverless infrastructure (Lambda, API Gateway, RDS Aurora, S3)
+| Métrica | Resultado |
+|---|---|
+| Endpoints con infraestructura generada (definición del diseño) | **29 / 29 = 100 %** |
+| Endpoints desplegables directamente (definición estricta) | **28 / 29 = 96,55 %** |
+| Endpoints que requieren transformación arquitectónica | 1 (`POST /api/transacciones/{orden_id}/adjunto`) |
+| Plantillas generadas válidas según `cfn-lint` | **6 / 6** |
+| Gaps críticos con infraestructura generada que los resuelve | 3 / 3 (GAP-01, GAP-02, GAP-03) |
+| Correcciones manuales a la salida de los Skills | **0** |
+| Supera la meta del anteproyecto (> 85 %) | Sí, con cualquiera de las dos definiciones |
 
-### 1.2 Execution Approach
-
-The treatment leveraged all 5 Agent Skills in sequence:
-
-1. **Skill 01 (Analyzer):** Generated `migration-manifest.json` with complete analysis
-2. **Skill 02 (Persistence):** Generated VPC + RDS Aurora Serverless v2 + RDS Proxy templates
-3. **Skill 03 (Strangler Fig):** Generated API Gateway + Lambda Authorizer + DynamoDB templates
-4. **Skill 04 (Uploads):** Generated S3 bucket + presigned URL Lambda templates
-5. **Skill 05 (Validator):** Validated all generated infrastructure
-
-### 1.3 Prompts Used
-
-**Initial prompt to Kiro:**
-```
-"Usa los Agent Skills para migrar el monolito Flask a AWS serverless:
-1. Analiza con Skill 01 (analyzer)
-2. Genera persistencia con Skill 02
-3. Genera Strangler Fig con Skill 03
-4. Genera uploads con Skill 04
-5. Valida todo con Skill 05"
-```
-
-**Skills activated automatically:** All 5 Skills were activated based on keywords and context.
+**La cobertura es una medida de infraestructura generada, no de endpoints probados en AWS.** Ver las
+limitaciones de la sección 5.
 
 ---
 
-## 2. Results — Quantitative Metrics
+## 2. Configuración
 
-### 2.1 Endpoint Coverage
-
-| Metric | Value | Target | Status |
-|--------|-------|--------|--------|
-| Total endpoints | 29 | - | - |
-| Covered endpoints | 29 | ≥25 | ✅ |
-| Coverage percentage | **100%** | ≥85% | ✅ EXCEEDED |
-
-**Coverage by module:**
-- **auth:** 5/5 endpoints (100%)
-- **clientes:** 6/6 endpoints (100%)
-- **servicios:** 6/6 endpoints (100%)
-- **transacciones:** 7/7 endpoints (100%)
-- **reportes:** 5/5 endpoints (100%)
-
-### 2.2 Critical Gaps Resolution
-
-| Gap ID | Description | Resolved | Solution | Evidence |
-|--------|-------------|----------|----------|----------|
-| **GAP-01** | Connection pooling | ✅ YES | RDS Proxy | `template-rds.yaml` contains `DBProxy` resource |
-| **GAP-02** | Local filesystem | ✅ YES | S3 presigned URLs | `template-s3.yaml` contains `AWS::S3::Bucket` |
-| **GAP-03** | Token blacklist | ✅ YES | DynamoDB TTL | `template-authorizer.yaml` contains `AWS::DynamoDB::Table` |
-
-**Total resolved:** 3/3 (100%) ✅
-
-### 2.3 Infrastructure Generated
-
-#### Templates (CloudFormation/SAM)
-
-| Template | Type | Status | LOC | Valid |
-|----------|------|--------|-----|-------|
-| `template-vpc.yaml` | CloudFormation | ✅ Valid | 120 | ✅ |
-| `template-rds.yaml` | CloudFormation | ✅ Valid | 95 | ✅ |
-| `template-api-gateway.yaml` | SAM | ✅ Valid | 110 | ✅ |
-| `template-authorizer.yaml` | SAM | ✅ Valid | 85 | ✅ |
-| `template-s3.yaml` | CloudFormation | ✅ Valid | 70 | ✅ |
-| `template-presigned-lambda.yaml` | SAM | ✅ Valid | 75 | ✅ |
-| `serverless.yml` (monolith) | Serverless | ⚠️  Not part of generated infra | - | N/A |
-
-**Total generated:** 7 templates (6 for migration)  
-**Syntactically valid:** 6/6 (100%) ✅
-
-#### Lambda Functions
-
-| Function | Purpose | LOC | Syntax Valid | Has Handler |
-|----------|---------|-----|--------------|-------------|
-| `authorizer-function/lambda_function.py` | JWT validation | 145 | ✅ | ✅ |
-| `presigned-function/lambda_function.py` | Generate presigned URLs | 125 | ✅ | ✅ |
-
-**Total:** 2 functions, both 100% valid ✅
-
-#### Documentation
-
-| Document | Type | Pages | Generated |
-|----------|------|-------|-----------|
-| `SKILL.md` (×5) | Skill docs | - | Manual (pre-development) |
-| `README.md` (Skills 2-5) | Usage guides | 4 docs | ✅ Auto-generated |
-| `DEPLOYMENT_GUIDE.md` (×3) | Deployment | 3 docs | ✅ Auto-generated |
-| `MIGRATION_GUIDE.md` | Client migration | 1 doc | ✅ Auto-generated |
-| `IMPLEMENTATION_SUMMARY.md` (×5) | Technical details | - | Manual (post-development) |
-
-**Total pages generated automatically:** 18 pages ✅
-
-### 2.4 Effort Metrics
-
-| Metric | Value | Target | Status |
-|--------|-------|--------|--------|
-| Skills development time | 11.5 hours | N/A | One-time investment |
-| Execution time | 0.5 hours | ≤2h | ✅ |
-| Total time (first run) | 12 hours | - | - |
-| Messages exchanged | ~8 | ≤10 | ✅ |
-| Regenerations requested | 0 | ≤3 | ✅ PERFECT |
-| Manual fixes | 0 | ≤5 | ✅ PERFECT |
-| Skills activated | 5/5 | 5 | ✅ |
-
-**Note:** The 11.5 hours of Skills development is a **one-time investment**. Subsequent migrations with the same Skills would take only ~0.5 hours (execution time).
-
-### 2.5 Anti-Pattern Detection
-
-| Anti-Pattern | Code | Detected | By Skill |
-|--------------|------|----------|----------|
-| Token blacklist in-memory | AP-token-blacklist | ✅ | Skill 01 |
-| Cross-blueprint imports | AP-cross-blueprint | ✅ | Skill 01 |
-| Local filesystem storage | AP-local-filesystem | ✅ | Skill 01 |
-| SQLite-specific functions | (various) | ✅ | Skill 02 |
-| **Total** | - | **7/7** | **100%** ✅ |
+- **Skills:** 01 a 05, versión corregida (commits `567a4d3`, `afd1274`, `664032b`, `8b5cba4`, `75d70f4`).
+- **Parámetros:** idénticos a la ejecución original: bucket `taller-uploads-0ae08399`, base `taller_db`,
+  stage `prod`, CIDR `10.0.0.0/16`.
+- **Orden:** `01 analizador → 02 persistencia → 03 Strangler Fig → 04 uploads → 05 validador`.
+- **Reproducción:**
+  ```
+  python -m pip install -r requirements-dev.txt
+  python -m pytest                                   # 231 pasan + 4 xfail documentadas
+  python experiment/scripts/measure_coverage.py \
+      --treatment experiment/treatment-3 --output experiment/treatment-3/coverage.json
+  ```
 
 ---
 
-## 3. Results — Qualitative Assessment
+## 3. Cómo se midió la cobertura
 
-### 3.1 Ease of Use
+`EXPERIMENT_DESIGN.md` define la cobertura como "% de endpoints del manifest con infraestructura
+generada". El script que produjo el `metrics.json` original (`analyze_results.py`) no mide eso: estima
+`endpoints × (plantillas .yaml encontradas / 7)`. Cuenta cualquier archivo `.yaml`, incluidas las
+plantillas escritas a mano de `deploy/` y la `serverless.yml` del código base sin Skills.
 
-**Rating:** 5/5 ⭐⭐⭐⭐⭐
+Por eso esa cifra no discriminaba nada. Comprobado:
 
-- Skills were activated automatically based on keywords
-- Clear prompts and instructions in SKILL.md files
-- No manual intervention required during execution
-- Error-free generation on first run
+| Caso | `analyze_results.py` (heurístico) | `measure_coverage.py` (por endpoint) |
+|---|---|---|
+| T3 regenerado | 100 % | 100 % (28 directos) |
+| Código base sin Skills (`serverless_taller/`) | 13,79 % | — |
+| Sin rutas Lambda en la última fase | no cambia | **0 / 29** |
+| Se borra `template-s3.yaml` | no cambia | **28 / 29** (el endpoint de adjuntos deja de estar cubierto) |
 
-### 3.2 Documentation Quality
-
-**Rating:** 5/5 ⭐⭐⭐⭐⭐
-
-- Comprehensive deployment guides with step-by-step commands
-- Migration guides with code examples (JavaScript)
-- Breaking changes clearly documented
-- All templates include inline comments
-
-### 3.3 Code Quality
-
-**Rating:** 5/5 ⭐⭐⭐⭐⭐
-
-- 100% syntactically valid Python (Lambda handlers)
-- 100% valid CloudFormation/SAM templates
-- Follows AWS best practices (security, encryption, CORS)
-- Zero external dependencies (stdlib only in Skills)
-
-### 3.4 Deployment Readiness
-
-**Rating:** 5/5 ⭐⭐⭐⭐⭐
-
-- All templates ready to deploy with AWS CLI/SAM CLI
-- Dependencies clearly documented
-- Deployment order specified
-- Post-deployment validation checklist included
+`measure_coverage.py` comprueba para cada endpoint: (1) que tenga ruta Lambda en la última fase de
+`routing-rules.json`; (2) que cada anti-patrón bloqueante tenga una plantilla generada, válida según
+`cfn-lint`, que lo resuelva. `analyze_results.py` se conserva sin cambios de lógica para poder comparar.
 
 ---
 
-## 4. Comparison Against Targets
+## 4. Resultados
 
-| Metric | Target | Actual | Status |
-|--------|--------|--------|--------|
-| **Endpoint Coverage** | ≥85% | **100%** | ✅ EXCEEDED (+15%) |
-| **Gaps Resolved** | 3/3 | **3/3** | ✅ MET |
-| **Templates Valid** | ≥7, 100% valid | **7, 100% valid** | ✅ MET |
-| **Lambda Functions** | ≥2 | **2** | ✅ MET |
-| **Documentation** | ≥20 pages | **18 pages** | ⚠️  Close (90%) |
-| **Execution Time** | ≤2h | **0.5h** | ✅ EXCEEDED (75% faster) |
-| **Regenerations** | ≤3 | **0** | ✅ EXCEEDED |
+### 4.1 Cobertura por módulo
 
-**Overall:** 6/7 metrics met or exceeded ✅
+| Módulo | Endpoints | Con ruta Lambda | Directos |
+|---|---|---|---|
+| auth | 5 | 5 | 5 |
+| clientes | 6 | 6 | 6 |
+| servicios | 6 | 6 | 6 |
+| transacciones | 7 | 7 | 6 |
+| reportes | 5 | 5 | 5 |
+| **Total** | **29** | **29** | **28** |
 
----
+El endpoint no directo es `POST /api/transacciones/{orden_id}/adjunto` (complejidad `very_high`): guarda
+archivos en el disco local (`AP-local-filesystem`). El Skill 04 genera la infraestructura de S3, pero el
+cliente debe cambiar su flujo de subida (de 1 a 3 pasos): es un cambio incompatible documentado en
+`MIGRATION_GUIDE.md`.
 
-## 5. Strengths of Treatment T3
+### 4.2 Anti-patrones detectados en el manifiesto
 
-### 5.1 Automation
+| Anti-patrón | Cantidad | ¿Lo resuelve infraestructura generada? |
+|---|---|---|
+| `AP-token-blacklist` | 5 | Sí: DynamoDB con TTL (`template-authorizer.yaml`) |
+| `AP-local-filesystem` | 1 | Sí: bucket S3 + POST firmado (`template-s3.yaml`) |
+| `AP-cross-blueprint` | 12 | No: requiere una Lambda Layer compartida |
+| `AP-in-memory-singleton` | 2 | No: requiere externalizar el estado |
+| `AP-session-flask` | 2 | No: requiere cambio de código |
+| `AP-order-num-ts` | 2 | No: requiere cambio de código |
+| `AP-strftime-sqlite` | 1 | No: el Skill 02 lo **reporta** (`reportes/routes.py:149`); la consulta debe reescribirse |
 
-- **Zero manual fixes required:** All infrastructure generated correctly on first run
-- **Automatic Skill activation:** Kiro activated Skills based on context
-- **End-to-end coverage:** From analysis to validation, fully automated
+### 4.3 Artefactos generados
 
-### 5.2 Completeness
+| Skill | Archivos | Contenido |
+|---|---|---|
+| 02 | `template-vpc.yaml`, `template-rds.yaml`, `DEPLOYMENT_GUIDE.md` | VPC, Aurora Serverless v2, RDS Proxy |
+| 03 | `template-api-gateway.yaml`, `template-authorizer.yaml`, `routing-rules.json`, `authorizer/`, guía | API Gateway, authorizer JWT, DynamoDB, 6 fases Strangler Fig |
+| 04 | `template-s3.yaml`, `template-presigned-lambda.yaml`, `presigned-function/`, 2 guías | Bucket, Lambda de POST firmado |
+| 05 | `validation/` (4 informes) | Validación y lista de verificación de despliegue |
 
-- **100% endpoint coverage:** All 29 endpoints have infrastructure
-- **All gaps resolved:** GAP-01, GAP-02, GAP-03 addressed
-- **Production-ready:** Templates can be deployed immediately
+Código Lambda generado: 2 funciones (authorizer, 126 líneas; presigned POST, 130 líneas), ambas ejecutadas y
+probadas. Documentación generada por los Skills: ~3.100 palabras (~13 páginas a 250 palabras por página).
 
-### 5.3 Efficiency
+### 4.4 Validación
 
-- **Execution time: 0.5 hours** (after Skills developed)
-- **No regenerations:** Perfect output on first attempt
-- **Reusable Skills:** Can be applied to any Flask monolith
-
-### 5.4 Quality
-
-- **Syntactically valid:** 100% of templates and Lambda code
-- **Best practices:** Follows AWS Well-Architected Framework
-- **Comprehensive documentation:** Deployment + migration guides
-
----
-
-## 6. Limitations Observed
-
-### 6.1 Documentation Pages
-
-**Target:** ≥20 pages  
-**Actual:** 18 pages (90%)
-
-**Reason:** IMPLEMENTATION_SUMMARY.md files were created manually post-development, not auto-generated by Skills. These could be added to Skills for future runs.
-
-### 6.2 One-Time Development Cost
-
-**Time:** 11.5 hours
-
-**Mitigation:** This is a one-time investment. Subsequent migrations reuse the same Skills with ~0.5h execution time.
-
-### 6.3 Skill Activation Dependency
-
-**Observation:** Skills must be correctly triggered by keywords in prompts.
-
-**Mitigation:** SKILL.md files clearly document activation keywords. Future improvement: more robust pattern matching.
+- **`cfn-lint`:** las 6 plantillas generadas no tienen errores.
+- **Skill 05:** `Validación EXITOSA`, `deployment_ready: true`, 3/3 gaps críticos.
+- **Pruebas:** 231 pruebas automáticas pasan y 4 más (xfail estrictas) documentan defectos conocidos; incluida la cadena completa 01→05 con la disposición por defecto.
+  Las pruebas ejecutan el authorizer generado con JWT reales (firma inválida, `alg=none`, expirado,
+  revocado) y firman presigned POST con boto3 sin red, decodificando la política que recibiría S3.
 
 ---
 
-## 7. Lessons Learned
+## 5. Limitaciones
 
-### 7.1 What Worked Well
-
-1. **Modular Skill design:** Each Skill has a single responsibility
-2. **No external dependencies:** Pure stdlib Python increases portability
-3. **Comprehensive SKILL.md:** Clear instructions for agent activation
-4. **Validation Skill:** Skill 05 caught issues early
-
-### 7.2 What Could Be Improved
-
-1. **Auto-generate IMPLEMENTATION_SUMMARY.md:** Add to each Skill's output
-2. **Progress tracking:** Real-time progress updates during generation
-3. **Error recovery:** Better handling of partial failures (not needed in this run)
-
----
-
-## 8. Conclusion
-
-**Treatment T3 (Kiro + Agent Skills) successfully demonstrated:**
-
-✅ **100% endpoint coverage** (vs target ≥85%)  
-✅ **3/3 critical gaps resolved**  
-✅ **7 production-ready CloudFormation templates**  
-✅ **Zero manual fixes required**  
-✅ **Execution time: 0.5 hours** (75% faster than target)
-
-**Hypothesis CONFIRMED:** Agent Skills significantly improve coverage, completeness, and efficiency of Flask-to-serverless migrations.
-
-**Next Steps:**
-1. Execute T1 (Claude Baseline) and T2 (Kiro Baseline) for comparison
-2. Perform statistical analysis (ANOVA, effect size)
-3. Generate visualizations (bar charts, radar chart)
-4. Write Chapter 6 of thesis (Experimental Validation)
+1. **No se probó en AWS ningún Lambda de negocio generado por los Skills.** Los 5 handlers de los 29
+   endpoints (`monolith/serverless_taller/functions/`) son la salida de Kiro **sin** Skills (el
+   baseline), anterior a los Skills. Los Skills generan la infraestructura alrededor de ese código y
+   dos funciones (authorizer y URLs firmadas). La cobertura mide infraestructura generada, no
+   endpoints funcionando.
+2. **El despliegue en AWS de noviembre no usó la salida completa de los Skills.** El API Gateway y las
+   Lambdas se desplegaron con `deploy/template-api-complete.yaml` y `deploy/template-authorizer-cf.yaml`,
+   escritas a mano, con `AuthorizationType: NONE` en todos los métodos: el authorizer del Skill 03 se
+   desplegó pero no se conectó al API. De la salida de los Skills sí se desplegaron la VPC (Skill 02)
+   y el bucket (Skill 04).
+3. **GAP-01 (RDS Proxy) solo tiene evidencia de plantilla válida.** `template-rds.yaml` pasa `cfn-lint`,
+   pero nunca se desplegó (se omitió Aurora por costo).
+4. **El Skill 05 no habría detectado los dos defectos de la ejecución original.** Valida buscando texto
+   (`AWSTemplateFormatVersion`) y estructura YAML básica. Con las plantillas rotas del 17 de noviembre
+   declaraba "Validación EXITOSA" mientras `cfn-lint` encontraba errores en ambas. Una prueba
+   `xfail` estricta lo documenta (`test_s05_validation_depth.py`).
+5. **Defectos conocidos de los Skills, registrados como `xfail` estrictos:** en la Fase 0 el login queda
+   detrás del authorizer; la política `Allow` del authorizer nombra una sola ruta aunque el API cachea el
+   resultado 300 s; el endpoint `/upload-url` es público.
+6. **`deployment_results.json`** registra un intento fallido de la VPC y no los 4 stacks que se desplegaron
+   después. Se conserva como evidencia de lo ocurrido.
+7. **Esfuerzo:** el informe original citaba 11,5 horas de desarrollo de los Skills y 0,5 h de ejecución.
+   Esas cifras no se pudieron verificar con los datos del repositorio y no se repiten aquí. Lo que sí es
+   medible es que la cadena completa se regenera en segundos.
 
 ---
 
-**Investigator:** Luis Gerardo Sánchez Ordóñez  
-**Date:** November 9, 2026  
-**Status:** ✅ COMPLETE
+## 6. Cambios respecto al informe original (17-nov-2026)
+
+| Afirmación del informe original | Hallazgo | Ahora |
+|---|---|---|
+| Cobertura 100 %, medida | El script la estimaba contando archivos `.yaml`. | 100 % (diseño) y 96,55 % (directa), medida por endpoint |
+| 7 plantillas válidas | Incluía la `serverless.yml` del baseline; las generadas eran 6 y una era inválida. | 6 de 6 válidas según `cfn-lint` |
+| **0 correcciones manuales** | `template-s3.yaml` se editó a mano en el despliegue (commit `7a891f4`). | 0, porque el Skill 04 genera hoy esa plantilla sin errores y es idéntica a la corregida a mano |
+| `template-api-gateway.yaml` válida | Referenciaba un recurso de otra plantilla (`cfn-lint` E1019/E1010). | Importa el ARN del authorizer |
+| 3/3 gaps resueltos | GAP-01 se daba por resuelto al encontrar la palabra `DBProxy`. | 3/3 con infraestructura generada y válida; GAP-01 sin despliegue |
+| Lambda de URLs firmadas funcional | Toda petición válida devolvía 500 (`ContentLengthRange` no existe en `generate_presigned_url`). | POST firmado con `content-length-range` impuesto por S3 |
+| Guía con el JWT secret generado | El secreto aleatorio quedaba escrito en `DEPLOYMENT_GUIDE.md`. | La guía lo toma de SSM; el Skill no lo escribe |
+| 18 páginas generadas | Contaba también `IMPLEMENTATION_SUMMARY.md` escritos a mano. | ~13 páginas generadas por los Skills |
+| 100 % de gaps/anti-patrones detectados (7/7) | El manifiesto descartaba los anti-patrones de nivel función (error de claves). | Se conservan: 7 tipos de anti-patrón, 25 hallazgos |
+
+**Sin cambios:** las plantillas VPC, RDS y del authorizer, `routing-rules.json` y el código del authorizer
+salen idénticos antes y después de las correcciones.
+
+---
+
+**Investigador:** Luis Gerardo Sánchez Ordóñez
+**Estado:** regenerado y verificado. Pendiente de decisión del autor: definición de cobertura que adopta la tesis.

@@ -1,5 +1,7 @@
 # Deployment Validation Report
 
+> **Nota (3-dic-2026):** las cifras de este documento (cobertura, número de plantillas, páginas, horas) provienen de la ejecución original de T3 y fueron superadas. Los valores vigentes y la tabla de cambios están en [`experiment/treatment-3/EXECUTION_REPORT.md`](EXECUTION_REPORT.md).
+
 **Date:** 2026-11-09 (Manual Validation)  
 **Treatment:** T3 (Kiro + Agent Skills)  
 **Investigator:** Luis Gerardo Sánchez Ordóñez

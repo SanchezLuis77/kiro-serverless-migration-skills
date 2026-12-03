@@ -1,4 +1,6 @@
 # Presentación Ejecutiva: Agent Skills para Migración Serverless
+
+> **Nota (3-dic-2026):** las cifras de este documento (cobertura, número de plantillas, páginas, horas) provienen de la ejecución original de T3 y fueron superadas. Los valores vigentes y la tabla de cambios están en [`experiment/treatment-3/EXECUTION_REPORT.md`](experiment/treatment-3/EXECUTION_REPORT.md).
 ## Master's Thesis Progress Report
 
 **Estudiante:** Luis Gerardo Sánchez Ordóñez  

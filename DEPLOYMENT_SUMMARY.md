@@ -1,5 +1,7 @@
 # Deployment Automation - Implementation Summary
 
+> **Nota (3-dic-2026):** las cifras de este documento (cobertura, número de plantillas, páginas, horas) provienen de la ejecución original de T3 y fueron superadas. Los valores vigentes y la tabla de cambios están en [`experiment/treatment-3/EXECUTION_REPORT.md`](experiment/treatment-3/EXECUTION_REPORT.md).
+
 **Date:** November 17, 2026  
 **Project:** Kiro Serverless Migration Skills - Master's Thesis  
 **Objective:** Automated AWS deployment to prove Skills generate working infrastructure
