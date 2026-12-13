@@ -2,7 +2,7 @@
 
 ## Overview
 
-Este plan convierte `requirements.md` (R1 a R29) y `design.md` (componentes C01 a C05, E1 a E6, T1 a T6; decisiones D-1 a D-19; propiedades 1 a 43) en tareas que un agente de código puede ejecutar. La fuente de verdad es `Anteproyecto_MIS_KIRO.md`: es la rúbrica de calificación de la universidad y ningún objetivo, general o específico, puede quedar sin cumplirse. Regla "ni más, ni menos": ninguna tarea añade alcance que el anteproyecto no tenga, y todo objetivo tiene al menos una tarea que lo cumple (tabla de verificación al final).
+Este plan convierte `requirements.md` (R1 a R29) y `design.md` (componentes C01 a C05, E1 a E6 con E1.1, T1 a T6; decisiones D-1 a D-21; propiedades 1 a 43) en tareas que un agente de código puede ejecutar. La fuente de verdad es `Anteproyecto_MIS_KIRO.md`: es la rúbrica de calificación de la universidad y ningún objetivo, general o específico, puede quedar sin cumplirse. Regla "ni más, ni menos": ninguna tarea añade alcance que el anteproyecto no tenga, y todo objetivo tiene al menos una tarea que lo cumple (tabla de verificación al final).
 
 Este plan solo escribe tareas. No modifica código, `requirements.md`, `design.md` ni `.config.kiro`.
 
@@ -12,6 +12,7 @@ Este plan solo escribe tareas. No modifica código, `requirements.md`, `design.m
 - **(acción del usuario)**: solo Luis puede hacerla (Docker Desktop, SAM CLI, sesiones en Kiro, datos del experimento, decisiones). El agente no debe ejecutarla ni simularla: debe detenerse, pedirla y verificar su evidencia.
 - **(el usuario inicia)**: tarea con recursos AWS con costo (cuenta 123677442970, us-east-1). El agente la prepara y comprueba; el usuario da la orden de ejecutar. Siempre con simulacro previo, tope de 10 USD y borrado el mismo día (R22).
 - Las pruebas que verifican un criterio de aceptación ligado a un objetivo son **requeridas**. Llevan `*` (opcionales) solo las pruebas de propiedad que generalizan un criterio que ya cubre una prueba de ejemplo REQUERIDA en la misma tarea o en el mismo bloque: Propiedades 2, 4, 9, 11, 17, 21, 22 (la parte "se genera si y solo si"), 23, 24, 25, 27, 28, 29, 32, 36 y 37. Las demás propiedades de las 43 son requeridas, incluidas las que R26.4 exige como propiedad (1, 3, 5, 12, 14, 18, 20, 34 y 35). Cada tarea opcional nombra el ejemplo requerido que ya cubre el criterio.
+- Actualización del 2026-12-13 (decisiones P-7, P-8, P-10 a P-14, P-16 y P-17): no añade propiedades, que siguen siendo 43. Amplía las Propiedades 33, 36, 37 y 42 (MET-3 del Baseline `no aplicable`, tope de costo compartido y mejora relativa con el Baseline en 0) sin cambiar la lista de propiedades opcionales: la parte nueva de la 33 y de la 42 se prueba en las tareas requeridas 24.1 y 25.9, y la de la 36 y la 37 está cubierta por los ejemplos requeridos de 25.3, de modo que 36 y 37 siguen siendo opcionales con el mismo criterio. La Tabla_Equivalencias (R19.8 a R19.14) se comprueba con una prueba estructural de ejemplo, requerida, en la tarea 2.11. Las tareas nuevas son 2.11, 25.9, 25.10 y 27.5; los ID, títulos, orden y estado de las tareas existentes no cambian (las tareas 1 y 1.1 a 1.6 están completadas y no se tocaron). Se amplió el cuerpo de las tareas 2.8, 21.1, 21.2, 22.1, 24.1, 24.2, 25.1, 25.2, 25.3, 25.6, 25.7, 25.8, 26, 27.1 a 27.4 y 28.1, y se retiró el lenguaje condicional de las preguntas ya resueltas P-7, P-8, P-10, P-12, P-13 y P-14 en las tareas 2.4, 4.1, 4.9, 4.14, 4.15, 10.1, 10.3, 10.13, 10.15, 10.17, 10.18, 13.1, 13.2, 13.10, 16.8 y 19.4.
 - Orden dentro de cada Skill (FAS-3): (a) pruebas que fallan primero, con la salida roja registrada en `docs/ITERACION_SKILL_0N.md`; (b) implementación; (c) plantillas de referencia y `SKILL.md`; (d) especificación funcional `.kiro/specs/skill-0N-*/`; (e) puerta de salida con comando exacto y commit; (f) sesión real en Kiro del usuario. No se avanza a un Skill hasta superar la puerta del anterior.
 - Verificación: desde la raíz del repositorio, con `python -m pip install -r requirements-dev.txt` hecho. En PowerShell 5 hay que borrar las variables de codificación antes de las pruebas: `Remove-Item Env:PYTHONIOENCODING,Env:PYTHONUTF8 -ErrorAction SilentlyContinue` (R26.1). Los archivos del repositorio usan CRLF y UTF-8 sin BOM.
 
@@ -35,8 +36,8 @@ Orden de recorte, de lo más prescindible a lo menos:
 
 ## Tasks
 
-- [ ] 1. Arranque: acciones del usuario con plazo largo y línea base
-  - [ ] 1.1 (acción del usuario) Confirmar o cambiar las preguntas abiertas P-7, P-8, P-10, P-11, P-12, P-13 y P-14
+- [x] 1. Arranque: acciones del usuario con plazo largo y línea base
+  - [x] 1.1 (acción del usuario) Confirmar o cambiar las preguntas abiertas P-7, P-8, P-10, P-11, P-12, P-13 y P-14
     - El diseño avanza con la propuesta por defecto de cada pregunta. Si Luis no responde, el plan usa la propuesta. Si cambia una opción, la respuesta debe llegar antes de la tarea que cada pregunta indica como "Antes de".
     - El agente anota cada respuesta en el encabezado "Decisiones aplicadas" del `docs/ITERACION_SKILL_0N.md` del Skill afectado cuando lo crea. Si una respuesta cambia un requisito, el agente no edita `requirements.md` ni `design.md` en este plan: devuelve el cambio al flujo de especificación.
     - P-7 (numeración canónica de brechas; propuesta: `GAP_ANALYSIS.md`, catálogo de 14, `AP-session-flask` sin brecha, "connection pooling" a GAP-07). Tareas que cambian: 2.4, 4.9, 4.14, 16.8, 16.18, 19.4. Antes de: 2.4. Si se amplía el catálogo, cambian la suma de la rúbrica (36,75), el umbral (14,7) y la cifra de 14 brechas del anteproyecto.
@@ -49,33 +50,33 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Requirements: 1.5, 1.6, 10, 11.4, 12, 13.1, 19.3, 22.17_
     - _Cláusula: OE3 (decisiones arquitectónicas con tradeoffs); FAS-3; "ni más, ni menos"_
 
-  - [ ] 1.2 (acción del usuario) Iniciar Docker Desktop y comprobar que el motor responde
+  - [x] 1.2 (acción del usuario) Iniciar Docker Desktop y comprobar que el motor responde
     - Luis inicia Docker Desktop y ejecuta `docker ps` sin error. El CLI instalado (versión 29.1.3) no basta: el motor no estaba corriendo el 2026-12-03 ni el 2026-12-11.
     - El agente comprueba con `docker version --format "{{.Server.Version}}"` y `docker ps`. Si fallan, no intenta iniciar Docker: se detiene y pide la acción. Sin el motor, las pruebas con PostgreSQL_Prueba se omiten y MET-1 queda "no medido".
     - Se necesita desde la tarea 7.7 (pruebas de PostgreSQL del Skill 02) y de forma obligatoria en la puerta del Skill 02 (tarea 8).
     - _Requirements: 7.9, 20.9, 20.19_
     - _Cláusula: MET-1 (cobertura funcional); OE4_
 
-  - [ ] 1.3 (acción del usuario) Instalar SAM CLI y comprobar AWS CLI v2 y la cuenta activa
+  - [x] 1.3 (acción del usuario) Instalar SAM CLI y comprobar AWS CLI v2 y la cuenta activa
     - Luis instala SAM CLI con el instalador oficial de AWS para Windows y comprueba `sam --version`. Comprueba también `aws --version` (v2) y que `aws sts get-caller-identity` y la región activa muestran la cuenta 123677442970 y `us-east-1`. Son lecturas: no crean recursos.
     - Sin SAM CLI, `sam validate --lint` queda "no ejecutado" en las puertas de salida y MET-3 no puede medirse. Se instala ahora para que las puertas ya lo usen.
     - _Requirements: 15.2, 22.3, 22.5, 28.1_
     - _Cláusula: MET-3 (desplegabilidad con `sam deploy`); ALC-S (cuenta de AWS); ALC-T (AWS SAM)_
 
-  - [ ] 1.4 (acción del usuario) Aportar los datos del experimento preliminar
+  - [x] 1.4 (acción del usuario) Aportar los datos del experimento preliminar
     - Luis entrega el prompt exacto, la versión de Kiro y la fecha del experimento que produjo `monolith/serverless_taller/` (el Baseline de Kiro sin Skills). Entrega también cualquier evidencia que conserve del experimento con Claude (18 %, 78 brechas). Si no existe, el informe lo declarará como dato del anteproyecto sin evidencia archivada.
     - El agente los escribe en `experiment/EXPERIMENT_DESIGN.md` en la tarea 2.8. Si Luis no los tiene a tiempo, la sección conserva el marcador `PENDIENTE (acción del usuario)` y la prueba de la tarea 2.8 solo lo exige en la puerta final.
     - _Requirements: 19.5, 19.6, 19.7_
     - _Cláusula: OE1 (caracterizar empíricamente las brechas); FAS-1_
 
-  - [ ] 1.5 (acción del usuario) Agendar las sesiones de Kiro y el día de MET-3
+  - [x] 1.5 (acción del usuario) Agendar las sesiones de Kiro y el día de MET-3
     - Luis reserva con anticipación seis sesiones en Kiro IDE: una por Skill (tareas 6, 9, 12, 15 y 18) y la sesión T3 (tarea 21.2). Cada una se hace el día en que se supera la puerta de su Skill.
     - Luis reserva un día de la semana 5 para MET-3 (tarea 27), antes del 2027-01-12, con tiempo para borrar toda la infraestructura el mismo día.
     - Confirma que la fecha de la Autorización_Despliegue (cuenta 123677442970, us-east-1, tope de 10 USD) sigue vigente; el agente la escribe en la tarea 25.1.
     - _Requirements: 22.1, 23.4, 25.4_
     - _Cláusula: FAS-3 (una sesión de prueba en Kiro por iteración); ALC-S; MET-3_
 
-  - [ ] 1.6 Medir la línea base de la suite y confirmar los documentos del spec en git
+  - [x] 1.6 Medir la línea base de la suite y confirmar los documentos del spec en git
     - En PowerShell 5: `Remove-Item Env:PYTHONIOENCODING,Env:PYTHONUTF8 -ErrorAction SilentlyContinue; python -m pip install -r requirements-dev.txt; python -m pytest -q`. Esperado: 379 pasan, 1 omitida, 5 `xfail` estrictos. Si el resultado difiere, informar a Luis antes de seguir.
     - Anotar el resultado para copiarlo al encabezado de `docs/ITERACION_SKILL_01.md` (tarea 4.1) y a `docs/TRAZABILIDAD.md` (tarea 28.2).
     - Confirmar los documentos del spec, que hoy están sin seguimiento: `git add .kiro/specs/skills-anteproyecto-compliance` y `git commit -m "docs(spec): requisitos, diseño y plan de cumplimiento del anteproyecto"`. Nunca usar `git add -A`.
@@ -109,7 +110,7 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: OE3; sec. 6.3 (evaluación reproducible)_
 
   - [ ] 2.4 Matriz_Brechas versionada, copia para el Skill 05 y prueba estructural
-    - Leer `monolith/serverless_taller/GAP_ANALYSIS.md` (secs. 4 y 5) y crear `docs/MATRIZ_BRECHAS.json` con las 14 brechas: `id`, `title`, `layer` (persistencia, autenticacion, observabilidad, operacion u otra con `layer_justification`), `root_cause` (una de las cuatro de PLA), `severity`, `effort_person_days`, `owner_skill` (o `ninguno`), `max_status`, `closed_when`, `partial_when`, `verifying_tests`; más `anti_pattern_links` con la propuesta por defecto de P-7 y un campo que declare la diferencia entre 36,75 y el rango de 37 a 40 del anteproyecto.
+    - Leer `monolith/serverless_taller/GAP_ANALYSIS.md` (secs. 4 y 5) y crear `docs/MATRIZ_BRECHAS.json` con las 14 brechas: `id`, `title`, `layer` (persistencia, autenticacion, observabilidad, operacion u otra con `layer_justification`), `root_cause` (una de las cuatro de PLA), `severity`, `effort_person_days`, `owner_skill` (o `ninguno`), `max_status`, `closed_when`, `partial_when`, `verifying_tests`; más `anti_pattern_links` con la decisión P-7 (valor por defecto confirmado por Luis) y un campo que declare la diferencia entre 36,75 y el rango de 37 a 40 del anteproyecto.
     - Propuesta de `owner_skill` (ajustar contra `GAP_ANALYSIS.md`): GAP-01 y GAP-03 y GAP-08 skill-03; GAP-02 skill-04; GAP-04, GAP-05, GAP-06, GAP-07 y GAP-12 skill-02; GAP-09, GAP-10, GAP-11 y GAP-13 skill-05; GAP-14 ninguno. `max_status` y reglas: tabla "Reglas de brecha (GapTracker)" de `design.md`; GAP-03 y GAP-14 con tope `parcial`.
     - Copiar la matriz a `skills/skill-05-validator/templates/gap-matrix.json` (D-9, byte a byte).
     - Crear `skills/_test_support/test_gap_matrix.py` (parte estructural): 14 brechas, 3 críticas (GAP-02, GAP-05, GAP-07), suma de esfuerzo 36,75, una capa y una causa raíz por brecha en dominios cerrados, `max_status` parcial para GAP-03 y GAP-14, copia del Skill 05 idéntica. Las verificaciones de identificadores por Skill (R19.3) se añaden en 4.8 y 16.1.
@@ -140,14 +141,14 @@ Orden de recorte, de lo más prescindible a lo menos:
 
   - [ ] 2.8 Reglas de medición congeladas y datos del experimento preliminar en EXPERIMENT_DESIGN.md
     - Editar `experiment/EXPERIMENT_DESIGN.md` sin borrar su contenido previo; añadir estas secciones con estos encabezados exactos:
-    - `## Experimento preliminar y Baseline`: datos de la tarea 1.4 (prompt, versión, fecha, ruta `monolith/serverless_taller/`); decisión de no re-ejecutar T1 ni T2 y su motivo (S-6); declaración de que la salida de Claude no está archivada y de que 18 % y 78 brechas son datos del anteproyecto; el 62 % es un promedio ponderado por capas (`GAP_ANALYSIS.md`, sec. 6) y no una proporción de endpoints; Baseline de 36,75 días-persona frente al rango de 37 a 40.
+    - `## Experimento preliminar y Baseline`: (1) Kiro (R19.5): el prompt exacto que Luis aportó en la tarea 1.4, la fecha 2026-04-16, la ruta `monolith/serverless_taller/` y la versión de Kiro escrita como "versión disponible en abril de 2026; número de versión no registrado (`session.json` no lo guarda)", sin inventar un número. (2) Claude (R19.6): las cifras del anteproyecto tal como están (aproximadamente 18 %, 4 de 29 y 78 gaps) con su procedencia: el Informe_Claude fechado 2026-04-16, conservado fuera del repositorio, generado con el modelo Claude Sonnet 4.6 (dato declarado por Luis, sin confirmación en archivo: el informe solo dice "Claude (Anthropic)"); el informe registra cobertura de 13,8 % (4 de 29 endpoints con código), "aproximadamente 15-20 % de lo necesario para un despliegue funcional", "78 gaps documentados" en su resumen y un inventario detallado de 18 brechas (un informe en Markdown de la misma fecha, aportado por Luis, enumera 22; la Tabla_Equivalencias cubre solo las 18 de la versión en Word). Ninguna cifra del anteproyecto se modifica: la sección solo documenta su procedencia. (3) Enlace a la Tabla_Equivalencias (`experiment/claude_gap_equivalences.json`, tarea 2.11). (4) Decisión de no re-ejecutar T1 ni T2 y su motivo (S-6), con la aclaración de que la fila `T1: Claude Baseline` de la tabla de tratamientos ("Claude 3.5 Sonnet sin contexto especializado", con API y prompt manual) describe un T1 formal que no se ejecutó, y de que el experimento preliminar con Claude fue otro: una sesión de chat con Claude Sonnet 4.6 (R19.15). (5) El repositorio solo conserva la documentación de los Skills y lo necesario para evaluarlos: no incluye `Prueba-monolito/`, la exportación de la sesión de Kiro, el historial reconstruido ni el PDF del chat (P-16). (6) El 62 % es un promedio ponderado por capas (`GAP_ANALYSIS.md`, sec. 6) y no una proporción de endpoints; Baseline de 36,75 días-persona frente al rango de 37 a 40.
     - `## Regla de medición de MET-1 fijada antes de medir`: dos tratamientos (Baseline, T3), dos Entornos (Entorno_Entregado y Entorno_Común), dos Variantes (`as_delivered`, `with_declared_corrections`), ocho cifras publicadas juntas; cifra principal = T3 en Entorno_Entregado con `with_declared_corrections`; cifra comparable = Baseline en su Entorno_Entregado con la misma Variante; control = Entorno_Común y `as_delivered`; umbral 25 de 29 solo sobre la principal; Baseline entregado = base sin tablas ni datos; mismas imagen, hash del monolito y casos; sin ajuste de esquema ni de handler más allá de `handler-corrections.json`.
     - `## Reglas de medición fijadas antes de medir T3 (MET-2)`: ruta y hash de `experiment/rubric.json`, factores 0 / 0,5 / 1, Cifra_Principal y Cotas, umbral de 14,7 días-persona, regla de D-8 (una brecha `cerrada` exige prueba verde y no depender de código reutilizado del Baseline), tope `parcial` de GAP-03 y GAP-14.
-    - `## Regla de medición de MET-3 fijada antes de medir`: unidad (recurso lógico tras la transformación SAM), recurso no creado = no desplegado, primer intento en una sola pasada sin editar, causas externas anotadas aparte con sensibilidad, denominador y exclusión de plantillas que exigen imagen, tope de 10 USD, limpieza el mismo día, Baseline no medido por defecto (P-11) y por qué produce `serverless.yml`.
+    - `## Regla de medición de MET-3 fijada antes de medir`: unidad (recurso lógico tras la transformación SAM), recurso no creado = no desplegado, primer intento en una sola pasada sin editar, causas externas anotadas aparte con sensibilidad, denominador y exclusión de plantillas que exigen imagen, tope de 10 USD compartido por T3 y el intento sobre el Baseline, limpieza el mismo día, y el procedimiento del Baseline (P-11 resuelta con modificación, R22.17 a R22.21): empaquetar una copia de `monolith/serverless_taller/` con `serverless package` (o equivalente) sin modificar sus archivos, desplegar con `sam deploy` con el mismo protocolo que T3, tiempo acotado de 4 horas de trabajo, `no aplicable` con motivo exacto y evidencia si no es factible (nunca 0 %), umbral de 80 % aplicado solo a T3 y por qué el Baseline produce `serverless.yml` y no una Plantilla_SAM. MET-3 se mide con `sam deploy` real: cfn-lint y `sam validate` no lo sustituyen.
     - `## Métricas complementarias y pruebas inferenciales`: tiempo, intervenciones manuales, anti-patrones y páginas de documentación son complementarias y no criterio de cumplimiento; ANOVA, Wilcoxon y d de Cohen no aplican con una ejecución por tratamiento.
     - Crear `experiment/results/handler-corrections.json` (`version`, `target` = `monolith/serverless_taller/shared/db.py`, `description`, diff, `diff_sha256`) con la corrección mínima del bloque `finally` de `DBSession.__exit__` (la misma de `experiment/treatment-3/package_lambdas.py`, líneas 46 a 57), declarada antes de medir.
-    - Crear `skills/_test_support/test_experiment_record.py`: los cinco encabezados existen; el diff de `handler-corrections.json` aplicado al original compila con `ast.parse` y su hash coincide; con `REQUIRE_USER_EVIDENCE=1`, los campos de la sección preliminar no conservan `PENDIENTE`.
-    - _Requirements: 19.5, 19.6, 19.7, 20.5, 20.10, 20.16, 20.17, 20.18, 21.9, 22.10, 22.17, 23.6_
+    - Crear `skills/_test_support/test_experiment_record.py`: los cinco encabezados existen; el diff de `handler-corrections.json` aplicado al original compila con `ast.parse` y su hash coincide; la sección preliminar contiene la fecha `2026-04-16`, la versión de Kiro tal como consta (la cadena "número de versión no registrado" y ningún número de versión atribuido a Kiro), `Claude Sonnet 4.6`, la procedencia de las cifras de Claude y la aclaración de la fila T1; la sección de MET-3 menciona `serverless package`, `no aplicable`, las 4 horas y el tope compartido de 10 USD; con `REQUIRE_USER_EVIDENCE=1`, los campos de la sección preliminar no conservan `PENDIENTE`.
+    - _Requirements: 19.5, 19.6, 19.7, 19.15, 20.5, 20.10, 20.16, 20.17, 20.18, 21.9, 22.10, 22.17, 22.18, 22.19, 22.20, 22.21, 23.6_
     - _Cláusula: OE1 (FAS-1: formalizar el experimento preliminar); MET-1, MET-2, MET-3; riesgo de cumplimiento: las reglas se fijan antes de ver resultados_
 
   - [ ] 2.9 REPRODUCIR.md con las precondiciones de la evaluación
@@ -167,6 +168,15 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Requirements: 5.3, 24.3, 24.4, 24.5, 25.2, 25.5, 27.1, 28, 29.1, 29.2, 29.4_
     - _Cláusula: OE2 (alcance, plantillas de referencia y alineación con steering, hooks y Powers); ALC-X (sin ejecutar, sin refactorizar); ETI; FAS-3 (iteración independiente por Skill)_
 
+  - [ ] 2.11 Tabla de equivalencias de las 18 brechas de Claude con la Matriz_Brechas y su prueba estructural
+    - Depende de la tarea 2.4: la Capa y la causa raíz de las filas con equivalencia se copian de `docs/MATRIZ_BRECHAS.json`.
+    - Crear `experiment/claude_gap_equivalences.json` con el formato y las 18 filas propuestas en la sección "Tabla de equivalencias" de `design.md` (D-20): identificadores `CL-01` a `CL-18`; `claude_severity`, `description` y `claude_effort_hours` tal como los da el Informe_Claude; `maps_to` (una de `GAP-01` a `GAP-14` o `sin_equivalente`); `layer`; `root_cause`; `justification`; y `revision` igual a "propuesta del agente, pendiente de revisión del investigador" en las 18 filas. Para las filas con equivalencia, copiar `layer` y `root_cause` de la brecha de destino; para las `sin_equivalente`, usar los dominios cerrados de la matriz y `layer_justification` cuando `layer` sea `otra`. No añadir ninguna cifra: el esfuerzo queda en horas, sin sumar y sin compararlo con los días-persona de la Rúbrica, y no hay campo `total`.
+    - Crear `experiment/scripts/render_claude_equivalences.py` (solo biblioteca estándar), que genera `experiment/claude_gap_equivalences.md` desde el JSON (UTF-8 sin BOM, CRLF): encabezado con la procedencia (Informe_Claude fechado 2026-04-16, conservado fuera del repositorio; modelo Claude Sonnet 4.6 declarado por el usuario; inventario de 18 brechas de la versión en Word; nota de la numeración; nota del esfuerzo en horas), la tabla con las 18 filas y la marca de revisión. Versionar el JSON y la vista.
+    - Crear `skills/_test_support/test_claude_gap_equivalences.py` (R19.14, prueba de ejemplo requerida): (a) los 18 identificadores `CL-01` a `CL-18` aparecen exactamente una vez; (b) todo `maps_to` distinto de `sin_equivalente` existe en `docs/MATRIZ_BRECHAS.json`; (c) cada fila tiene `justification` no vacía y `revision` igual al texto fijado; (d) `layer` y `root_cause` de las filas con equivalencia son los de su destino, y los de las `sin_equivalente` están en los dominios cerrados, con `layer_justification` cuando `layer` es `otra`; (e) `claude_severity` está en `critica`, `alta`, `media` o `baja`, `claude_effort_hours` es texto, ninguna fila tiene campos en días-persona y el archivo no contiene `total` ni suma de horas; (f) `experiment/claude_gap_equivalences.md` es igual al render del JSON.
+    - Verificar: `python -m pytest skills/_test_support/test_claude_gap_equivalences.py skills/_test_support/test_gap_matrix.py -q`. Avisar a Luis de que las asignaciones son propuesta del agente y que debe revisarlas, en especial CL-03, CL-12, CL-14 y CL-18, las de coincidencia más matizada, y la clasificación de CL-02 y CL-10 (código de negocio frente a la causa de ausencia de código de infraestructura).
+    - _Requirements: 19.8, 19.9, 19.10, 19.11, 19.12, 19.13, 19.14_
+    - _Cláusula: OE1 (sec. 2.2: experimentos con Claude y con Kiro, clasificados por capa, causa raíz y severidad); FAS-1 (sec. 6.4); PLA (sec. 1.1); "ni más, ni menos": la Matriz_Brechas conserva sus 14 brechas y ninguna cifra del anteproyecto cambia_
+
 - [ ] 3. Checkpoint - Cimientos listos y reglas de medición congeladas
   - Verificar desde la raíz del repositorio: `Remove-Item Env:PYTHONIOENCODING,Env:PYTHONUTF8 -ErrorAction SilentlyContinue; python -m pytest -q`. Esperado: sin fallos; las pruebas nuevas pasan; 5 `xfail` estrictos; las pruebas de PostgreSQL se omiten solo con motivo explícito si Docker no está iniciado.
   - Commit A de cimientos, con rutas explícitas y sin `experiment/EXPERIMENT_DESIGN.md`, `experiment/rubric.json` ni `experiment/results/handler-corrections.json`: `git commit -m "chore(cimientos): fixture PostgreSQL, CI, matriz de brechas, plantillas de registro y politica de salida"`.
@@ -177,7 +187,7 @@ Orden de recorte, de lo más prescindible a lo menos:
   - _Cláusula: OE1, OE4; MET-1 y MET-2 (reglas fijadas antes de medir)_
 - [ ] 4. Skill 01 - Analizador de monolito (OE3-2, OE3-4, RES-1, ETI-1; R1 a R4)
   - [ ] 4.1 Crear el Registro_Iteración del Skill 01
-    - Crear `docs/ITERACION_SKILL_01.md` con el formato de la tarea 2.6: encabezado "Decisiones aplicadas" (P-14 y P-7, con la opción que Luis eligió o "propuesta por defecto"), línea base de la suite de la tarea 1.6 y la tabla `Defecto o brecha | Corrección | Prueba (falla antes, pasa después) | Cláusula o requisito`.
+    - Crear `docs/ITERACION_SKILL_01.md` con el formato de la tarea 2.6: encabezado "Decisiones aplicadas" (P-14 y P-7: valor por defecto confirmado por Luis), línea base de la suite de la tarea 1.6 y la tabla `Defecto o brecha | Corrección | Prueba (falla antes, pasa después) | Cláusula o requisito`.
     - Cada defecto de las tareas siguientes se agrega como fila en cuanto se detecta. Defectos esperados: ausencia de `recommended_pattern`, de `compute_target_rule`, de esquema del manifiesto, orden de la secuencia dependiente del descubrimiento (H-11), mensaje sin la restricción de alcance y GAP-06 de `AP-session-flask` (H-9).
     - _Requirements: 25.3, 25.6_
     - _Cláusula: FAS-3 (iteración con prueba por Skill); OE3_
@@ -231,7 +241,7 @@ Orden de recorte, de lo más prescindible a lo menos:
 
   - [ ] 4.9 (rojo) Identificadores de brecha del Analizador contra la Matriz_Brechas
     - Ampliar `skills/_test_support/test_gap_matrix.py` (R19.3, parte del Skill 01): cada `GAP_IDS` de los siete detectores del Analizador es igual a `anti_pattern_links` de `docs/MATRIZ_BRECHAS.json`, y la descripción asociada no contradice a la matriz (hoy `AP-session-flask` usa GAP-06, que en la fuente es "VPC y cold start").
-    - Rojo esperado: falla en `AP-session-flask`. Anotarlo en `docs/ITERACION_SKILL_01.md`. Con P-7 en propuesta por defecto, el enlace pasa a `[]` (si Luis eligió otra opción, aplicar esa).
+    - Rojo esperado: falla en `AP-session-flask`. Anotarlo en `docs/ITERACION_SKILL_01.md`. Con la decisión P-7 (valor por defecto confirmado por Luis), el enlace pasa a `[]`.
     - _Requirements: 19.3_
     - _Cláusula: OE1 (clasificación coherente de brechas por capa, causa raíz y severidad)_
 
@@ -264,15 +274,15 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: OE3 (servicio objetivo por endpoint); ALC-T; RES (Skill 1); MAR sec. 4.1_
 
   - [ ] 4.14 Desempate de la secuencia, advertencia de alcance y enlaces de brecha (C01.4, C01.5)
-    - `ManifestBuilder._build_migration_sequence`: clave de orden `(x[1], x[0])` (puntuación y nombre del módulo) para que no dependa del orden de descubrimiento (H-11). Si Luis eligió otra opción en P-14, aplicar esa.
+    - `ManifestBuilder._build_migration_sequence`: clave de orden `(x[1], x[0])` (puntuación y nombre del módulo) para que no dependa del orden de descubrimiento (H-11); el criterio de acoplamiento es el que Luis confirmó en P-14.
     - `_run_analysis`: sin blueprints o sin endpoints, el mensaje de error y `metadata.warnings` nombran la restricción "solo monolitos Python con Flask y SQLAlchemy"; el código de salida 2 se conserva. El resumen final imprime la tabla de patrón por módulo (Módulo | `capas_simples` | `hexagonal`).
-    - `SessionDetector.GAP_IDS`: aplicar el enlace de `docs/MATRIZ_BRECHAS.json` según P-7 (por defecto `[]`).
+    - `SessionDetector.GAP_IDS`: aplicar el enlace de `docs/MATRIZ_BRECHAS.json` según P-7 (confirmado: `[]`).
     - Verificar: `python -m pytest -m skill01 -q` completo en verde, salvo las pruebas de `SKILL.md` pendientes de 4.16.
     - _Requirements: 1.5, 3.7, 4.4, 19.3_
     - _Cláusula: OE3; ETI (documentar restricciones de compatibilidad); FAS-3 (orden de menor a mayor complejidad)_
 
   - [ ] 4.15 Regenerar el manifiesto versionado del Monolito_Referencia
-    - Ejecutar `python skills/skill-01-analyzer/scripts/analyze_monolith.py --path monolith --output monolith/migration-manifest.json`. Comprobar con un diff que solo cambian los campos nuevos (`compute_target_rule`, `recommended_pattern`, `pattern_summary`) y, si P-14 cambia el criterio, el orden de la secuencia.
+    - Ejecutar `python skills/skill-01-analyzer/scripts/analyze_monolith.py --path monolith --output monolith/migration-manifest.json`. Comprobar con un diff que solo cambian los campos nuevos (`compute_target_rule`, `recommended_pattern`, `pattern_summary`) y, solo si el desempate por nombre (P-14 confirmada) altera el orden descubierto, el orden de la secuencia.
     - Comprobar el paso de CI "Versioned manifest is up to date" ejecutando localmente el mismo script de Python del flujo con rutas de Windows (`$env:TEMP`).
     - Debe quedar en el mismo commit que los cambios del Analizador. Hash esperado de 6 `capas_simples` y 23 `hexagonal`.
     - _Requirements: 1.1, 3.6, 26.6_
@@ -461,7 +471,7 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: FAS-3 (sesión de prueba en Kiro por iteración)_
 - [ ] 10. Skill 03 - Orquestador de coexistencia Strangler Fig (OG-3, OG-5, OE3-3, MAR-1, RES-3; R8 a R12)
   - [ ] 10.1 Crear el Registro_Iteración del Skill 03
-    - Crear `docs/ITERACION_SKILL_03.md` con el formato de la tarea 2.6, la línea base de la suite al cerrar el Skill 02 y "Decisiones aplicadas" (P-8, P-12, P-13: la opción de Luis o la propuesta por defecto).
+    - Crear `docs/ITERACION_SKILL_03.md` con el formato de la tarea 2.6, la línea base de la suite al cerrar el Skill 02 y "Decisiones aplicadas" (P-8, P-12, P-13: valor por defecto confirmado por Luis).
     - Defectos esperados: la plantilla del API solo realiza la fase 0 y las fases 1 a N existen solo como datos (H-2); el login queda detrás del authorizer (`xfail`); la política `Allow` de una sola ruta falla con la caché del authorizer (`xfail`); modo fail-open sin declarar (H-6); sin funciones Lambda por módulo ni `Tracing: Active` (V1); sin `Transform` en las plantillas (H-7).
     - _Requirements: 25.3, 25.6_
     - _Cláusula: FAS-3; OG (autenticación y coexistencia)_
@@ -474,7 +484,7 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: OG (capa de autenticación); PLA (tokens JWT del monolito y de Lambda incompatibles en la coexistencia); RES (Skill 3)_
 
   - [ ] 10.3 (rojo) Contrato de revocación y modo de falla de DynamoDB
-    - En `test_s03_authorizer_handler.py`: la tabla de revocación generada usa `token_jti` como clave y `expires_at` como TTL (R8.4); con `REVOCATION_FAIL_MODE=open` un error de DynamoDB permite el token y lo registra, con `closed` lo niega, y la prueba de caracterización refleja el modo que Luis confirmó en P-12 (por defecto `open`) (R8.5). Si Luis eligió `closed`, invertir la aserción por defecto.
+    - En `test_s03_authorizer_handler.py`: la tabla de revocación generada usa `token_jti` como clave y `expires_at` como TTL (R8.4); con `REVOCATION_FAIL_MODE=open` un error de DynamoDB permite el token y lo registra, con `closed` lo niega, y la prueba de caracterización refleja el modo `open` que Luis confirmó en P-12 (R8.5).
     - Prueba de que `experiment/treatment-3/tests/test_blacklist_contract.py` (el `xfail` del contrato de revocación del Baseline) sigue como `xfail` con su motivo: documenta código reutilizado que ningún Skill puede tocar (R21.10).
     - _Requirements: 8.4, 8.5_
     - _Cláusula: OG (autenticación); PLA (la lista negra en memoria no tenía equivalente serverless); ALC-X_
@@ -535,7 +545,7 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: OE3 (IaC integrada); ALC-T_
 
   - [ ] 10.13 (rojo) Guía de despliegue del Skill 03
-    - Ampliar `test_s03_cli_and_guide.py`: la guía documenta el orden de despliegue (VPC, RDS, SSM, authorizer, fase k), el empaquetado del código del desarrollador en S3, el contrato de escritura de la tabla de revocación (R8.4), el modo de falla y su riesgo (R8.5), el retraso de revocación con TTL de caché mayor que 0, cómo avanzar de fase (R10.4), cómo revertir un módulo y cómo invocarlo desde un pipeline sin generar el pipeline salvo que Luis haya confirmado lo contrario en P-13 (R11.4), y las advertencias (R28.4, R28.5).
+    - Ampliar `test_s03_cli_and_guide.py`: la guía documenta el orden de despliegue (VPC, RDS, SSM, authorizer, fase k), el empaquetado del código del desarrollador en S3, el contrato de escritura de la tabla de revocación (R8.4), el modo de falla y su riesgo (R8.5), el retraso de revocación con TTL de caché mayor que 0, cómo avanzar de fase (R10.4), cómo revertir un módulo y cómo invocarlo desde un pipeline sin generar el pipeline (P-13 confirmada, R11.4), y las advertencias (R28.4, R28.5).
     - _Requirements: 8.4, 8.5, 10.4, 11.4, 28.4, 28.5_
     - _Cláusula: OG (operación); ETI; P-13_
 
@@ -546,7 +556,7 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: FAS-3_
 
   - [ ] 10.15 Authorizer: política amplia, modo de falla y trazado (C03.1, D-14)
-    - Editar `skills/skill-03-strangler/scripts/generate_strangler.py`: `AuthorizerCodeGenerator.generate_handler` reduce `arn:aws:execute-api:<r>:<c>:<api>/<stage>/<METHOD>/<ruta>` a `.../<stage>/*/*` para `Allow` (el `Deny` conserva `Resource: '*'`), lee `REVOCATION_FAIL_MODE` (`open` por defecto o el modo que Luis eligió en P-12), mantiene `algorithms=['HS256']`, la verificación de `exp` y la clave `token_jti`; el secreto viene solo de `JWT_SECRET_KEY`.
+    - Editar `skills/skill-03-strangler/scripts/generate_strangler.py`: `AuthorizerCodeGenerator.generate_handler` reduce `arn:aws:execute-api:<r>:<c>:<api>/<stage>/<METHOD>/<ruta>` a `.../<stage>/*/*` para `Allow` (el `Deny` conserva `Resource: '*'`), lee `REVOCATION_FAIL_MODE` (`open` por defecto, el modo que Luis confirmó en P-12), mantiene `algorithms=['HS256']`, la verificación de `exp` y la clave `token_jti`; el secreto viene solo de `JWT_SECRET_KEY`.
     - `AuthorizerTemplateGenerator`: parámetro `RevocationFailMode` (`open`, `closed`), `Tracing: Active`, retención de logs como parámetro, `Transform` SAM, tabla con `token_jti` y `expires_at` (TTL).
     - Verificar: `python -m pytest skills/skill-03-strangler/scripts/tests/test_s03_authorizer_handler.py -q` en verde, con las dos marcas `xfail` ya retiradas.
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 9.3, 10.5, 28.1, 28.2_
@@ -560,13 +570,13 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: OE3 (IaC de Lambda y API Gateway); MAR sec. 4.1 (Strangler Fig); ALC-X (no refactoriza lógica de negocio); RES (Skill 3)_
 
   - [ ] 10.17 Rollback por módulo en `phase_builder.py` (C03.5, D-5)
-    - Añadir `RollbackBuilder.render(k, module)` = `PhaseApiBuilder.render(S_k \ {module})`. Depende solo del conjunto de módulos, así que es idempotente y no cambia las rutas de los demás. Sin generar pipeline de CI/CD (P-13); si Luis eligió generarlo, avisar que añade alcance respecto del anteproyecto y agregar solo un archivo de definición con su prueba de sintaxis.
+    - Añadir `RollbackBuilder.render(k, module)` = `PhaseApiBuilder.render(S_k \ {module})`. Depende solo del conjunto de módulos, así que es idempotente y no cambia las rutas de los demás. Sin generar pipeline de CI/CD (P-13 confirmada).
     - Verificar: `python -m pytest skills/skill-03-strangler/scripts/tests/test_s03_rollback.py -q`.
     - _Requirements: 11.1, 11.2, 11.3, 11.4_
     - _Cláusula: PLA (rollback granular por módulo); OG (operación)_
 
   - [ ] 10.18 IaC de Fargate y App Runner: `compute_templates.py` (C03.4)
-    - Crear `scripts/compute_templates.py`: `ComputeTemplateBuilder.fargate` (clúster ECS, definición de tarea con imagen como parámetro, servicio Fargate, grupo de destino, grupo de logs; subredes y `LambdaSG` como parámetros con los nombres de las salidas de la VPC del Skill 02; rol de ejecución mínimo), `app_runner` (`AWS::AppRunner::Service`, `AWS::AppRunner::ObservabilityConfiguration`, imagen como parámetro) y `omitted_notice` (consola y guía cuando no hay endpoints de esos destinos). Si Luis excluyó App Runner en P-8, omitir esa plantilla y su prueba.
+    - Crear `scripts/compute_templates.py`: `ComputeTemplateBuilder.fargate` (clúster ECS, definición de tarea con imagen como parámetro, servicio Fargate, grupo de destino, grupo de logs; subredes y `LambdaSG` como parámetros con los nombres de las salidas de la VPC del Skill 02; rol de ejecución mínimo), `app_runner` (`AWS::AppRunner::Service`, `AWS::AppRunner::ObservabilityConfiguration`, imagen como parámetro) y `omitted_notice` (consola y guía cuando no hay endpoints de esos destinos). La plantilla de App Runner y su prueba se incluyen (P-8 confirmada).
     - Verificar: `python -m pytest skills/skill-03-strangler/scripts/tests/test_s03_compute_templates.py -q`.
     - _Requirements: 12.1, 12.2, 12.3, 12.5_
     - _Cláusula: OE3 (IaC de Fargate); ALC-T (Fargate y App Runner); P-8_
@@ -624,13 +634,13 @@ Orden de recorte, de lo más prescindible a lo menos:
 
 - [ ] 13. Skill 04 - Migrador de uploads (OE3-3 S3, RES-4, PLA-2, ETI-4; R13 y R14)
   - [ ] 13.1 Crear el Registro_Iteración del Skill 04
-    - Crear `docs/ITERACION_SKILL_04.md` con el formato de la tarea 2.6, la línea base al cerrar el Skill 03 y "Decisiones aplicadas" (P-10: las estrategias que Luis confirmó o la propuesta por defecto).
+    - Crear `docs/ITERACION_SKILL_04.md` con el formato de la tarea 2.6, la línea base al cerrar el Skill 03 y "Decisiones aplicadas" (P-10: valor por defecto confirmado por Luis).
     - Defectos esperados: el Skill no evalúa estrategias de almacenamiento y su `SKILL.md` menciona CloudFront como "opcional, no incluido" (V9 d); `/upload-url` público y con CORS `*` (V9 h, `xfail`); sin `Tracing` en la función ni en la etapa (V1); permiso `s3:PutObject` sobre todo el bucket y no solo `uploads/*`; plantillas sin `Transform` ni parámetro de orígenes; sin advertencias de ETI.
     - _Requirements: 25.3, 25.6_
     - _Cláusula: FAS-3; RES (Skill 4)_
 
   - [ ] 13.2 (rojo) Evaluación de estrategias de almacenamiento
-    - Crear `skills/skill-04-uploads/scripts/tests/test_s04_strategy_evaluation.py` (generador como subproceso sobre el manifiesto versionado): `STORAGE_STRATEGY_EVALUATION.md` compara las estrategias confirmadas en P-10 (por defecto: POST prefirmado a S3, carga a través de API Gateway y Lambda, EFS y CloudFront) (R13.1); en la tabla, ninguna celda de las dimensiones límite de tamaño de carga, costo, latencia, cambio de contrato para el cliente, seguridad y complejidad operativa está vacía (R13.2); cada endpoint detectado tiene estrategia recomendada y una justificación con al menos un dato del manifiesto o de `--max-file-size` y `--allowed-extensions` (R13.3); solo se genera IaC de la estrategia seleccionada y el documento indica cuáles quedan sin IaC (R13.4); sin endpoints con `AP-local-filesystem`, código de salida 2 y un mensaje de que no hay subida de archivos a disco (R13.5; el Monolito_Referencia tiene uno).
+    - Crear `skills/skill-04-uploads/scripts/tests/test_s04_strategy_evaluation.py` (generador como subproceso sobre el manifiesto versionado): `STORAGE_STRATEGY_EVALUATION.md` compara las estrategias confirmadas en P-10 (POST prefirmado a S3, carga a través de API Gateway y Lambda, EFS y CloudFront) (R13.1); en la tabla, ninguna celda de las dimensiones límite de tamaño de carga, costo, latencia, cambio de contrato para el cliente, seguridad y complejidad operativa está vacía (R13.2); cada endpoint detectado tiene estrategia recomendada y una justificación con al menos un dato del manifiesto o de `--max-file-size` y `--allowed-extensions` (R13.3); solo se genera IaC de la estrategia seleccionada y el documento indica cuáles quedan sin IaC (R13.4); sin endpoints con `AP-local-filesystem`, código de salida 2 y un mensaje de que no hay subida de archivos a disco (R13.5; el Monolito_Referencia tiene uno).
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5_
     - _Cláusula: RES (Skill 4: evaluación de estrategias de almacenamiento); PLA (decisiones arquitectónicas con tradeoffs, pre-signed URLs frente a CloudFront); OE3 (lógica de recomendación)_
 
@@ -675,7 +685,7 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: FAS-3_
 
   - [ ] 13.10 Evaluador de estrategias de almacenamiento (C04.1)
-    - Crear `skills/skill-04-uploads/scripts/strategy_evaluation.py` (solo biblioteca estándar): `StrategyEvaluator` con la tabla de datos `STRATEGIES` (una celda de texto no vacía por estrategia y dimensión, con la fuente de cada cifra; el generador no consulta la red) y `recommend` (por cada endpoint, estrategia recomendada y justificación con un dato del manifiesto o de las opciones; con `--max-file-size 16` la carga por API Gateway y Lambda queda descartada porque Lambda admite 6 MB síncronos y API Gateway 10 MB; lista las estrategias sin IaC). Genera `STORAGE_STRATEGY_EVALUATION.md` con las seis secciones del diseño y la advertencia de revisión. Si Luis confirmó otras estrategias en P-10, cambiar las filas de `STRATEGIES`.
+    - Crear `skills/skill-04-uploads/scripts/strategy_evaluation.py` (solo biblioteca estándar): `StrategyEvaluator` con la tabla de datos `STRATEGIES` (una celda de texto no vacía por estrategia y dimensión, con la fuente de cada cifra; el generador no consulta la red) y `recommend` (por cada endpoint, estrategia recomendada y justificación con un dato del manifiesto o de las opciones; con `--max-file-size 16` la carga por API Gateway y Lambda queda descartada porque Lambda admite 6 MB síncronos y API Gateway 10 MB; lista las estrategias sin IaC). Genera `STORAGE_STRATEGY_EVALUATION.md` con las seis secciones del diseño y la advertencia de revisión. Las filas de `STRATEGIES` son las cuatro estrategias que Luis confirmó en P-10.
     - Verificar: `python -m pytest skills/skill-04-uploads/scripts/tests/test_s04_strategy_evaluation.py -q`.
     - _Requirements: 13.1, 13.2, 13.3, 13.4_
     - _Cláusula: RES (Skill 4); PLA; OE3_
@@ -776,7 +786,7 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: RES (Skill 5)_
 
   - [ ] 16.8 (rojo) Seguimiento de las 14 brechas con estado y evidencia
-    - Crear `test_s05_gap_tracking.py`: para cada brecha de la matriz, `gap-coverage.json` informa `status` (`cerrada`, `parcial`, `sin_automatizar`, nunca por encima de `max_status`) y la evidencia (archivo y texto o recurso hallado y, para `cerrada`, el identificador de la prueba verificadora) (R16.3); el total sale de la matriz y no de una constante (R16.4); el archivo es consumible por el Medidor sin transformación (valida contra un esquema pequeño de `gap-coverage.json`, R16.6); GAP-03 y GAP-14 llegan como máximo a `parcial` con cualquier evidencia (R16.7); los GAP-xx que usa el Validador existen en la matriz y su descripción no los contradice (R19.3; con P-7 por defecto, "connection pooling" pasa a GAP-07).
+    - Crear `test_s05_gap_tracking.py`: para cada brecha de la matriz, `gap-coverage.json` informa `status` (`cerrada`, `parcial`, `sin_automatizar`, nunca por encima de `max_status`) y la evidencia (archivo y texto o recurso hallado y, para `cerrada`, el identificador de la prueba verificadora) (R16.3); el total sale de la matriz y no de una constante (R16.4); el archivo es consumible por el Medidor sin transformación (valida contra un esquema pequeño de `gap-coverage.json`, R16.6); GAP-03 y GAP-14 llegan como máximo a `parcial` con cualquier evidencia (R16.7); los GAP-xx que usa el Validador existen en la matriz y su descripción no los contradice (R19.3; con P-7 confirmada, "connection pooling" pasa a GAP-07).
     - _Requirements: 16.3, 16.4, 16.6, 16.7, 19.3_
     - _Cláusula: OE1 (Matriz de Brechas); MET-2 (estado por brecha); OE4_
 
@@ -926,7 +936,7 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: ETI (secretos, mínimo privilegio)_
 
   - [ ] 19.4 Identificadores de brecha coherentes en toda la documentación
-    - Ampliar `skills/_test_support/test_gap_matrix.py` (R19.3): todo `GAP-xx` citado en los `SKILL.md`, `README.md`, guías generadas, reportes del Validador y los scripts del Medidor existe en `docs/MATRIZ_BRECHAS.json` y su descripción asociada no la contradice (hoy GAP-01 y GAP-06 tienen significados distintos entre `GAP_ANALYSIS.md`, el Validador y el Analizador; con P-7 por defecto la fuente canónica es `GAP_ANALYSIS.md`).
+    - Ampliar `skills/_test_support/test_gap_matrix.py` (R19.3): todo `GAP-xx` citado en los `SKILL.md`, `README.md`, guías generadas, reportes del Validador y los scripts del Medidor existe en `docs/MATRIZ_BRECHAS.json` y su descripción asociada no la contradice (hoy GAP-01 y GAP-06 tienen significados distintos entre `GAP_ANALYSIS.md`, el Validador y el Analizador; con P-7 confirmada la fuente canónica es `GAP_ANALYSIS.md`).
     - Corregir en la documentación de los Skills cualquier cita contradictoria que la prueba encuentre.
     - _Requirements: 19.3_
     - _Cláusula: OE1 (Matriz de Brechas); PLA_
@@ -977,7 +987,7 @@ Orden de recorte, de lo más prescindible a lo menos:
 
 - [ ] 21. Evaluación: sesión T3 y procedencia (E6; OE4-1, FAS-4; R23.3, R23.4)
   - [ ] 21.1 Preparar la copia limpia del Monolito_Referencia con los cinco Skills instalados
-    - Crear `experiment/scripts/prepare_t3_workspace.py` y su prueba `experiment/scripts/tests/test_prepare_t3_workspace.py`: copia `monolith/` a `experiment/treatment-3/session-workspace/` excluyendo `serverless_taller/` (salida del Baseline) y `migration-manifest.json` (salida del Skill 01), instala en su `.kiro/skills/` los cinco Skills exactamente como están en la etiqueta `skills-freeze-v1.0` (`git archive` o `git show`, sin `.hypothesis` ni `__pycache__`) y escribe `T3_PROMPT.md` con el prompt que Luis aportó en la tarea 1.4 para el Baseline, de modo que ambos tratamientos reciban la misma instrucción.
+    - Crear `experiment/scripts/prepare_t3_workspace.py` y su prueba `experiment/scripts/tests/test_prepare_t3_workspace.py`: copia `monolith/` a `experiment/treatment-3/session-workspace/` excluyendo `serverless_taller/` (salida del Baseline) y `migration-manifest.json` (salida del Skill 01), instala en su `.kiro/skills/` los cinco Skills exactamente como están en la etiqueta `skills-freeze-v1.0` (`git archive` o `git show`, sin `.hypothesis` ni `__pycache__`) y escribe `T3_PROMPT.md` con el prompt que Luis aportó en la tarea 1.4 para el Baseline, de modo que ambos tratamientos reciban la misma instrucción. Por la decisión P-11 (resuelta), T3 es una sesión real de Kiro con los cinco Skills en `.kiro/skills/`; el repositorio no sustituye esa sesión por la ejecución manual de los scripts.
     - La prueba verifica: el hash de `app/` es el de `monolith/app`, no existe `serverless_taller`, los cinco Skills son iguales a los de la etiqueta y `T3_PROMPT.md` no está vacío ni contiene `PENDIENTE`.
     - Ampliar `skills/_test_support/test_experiment_record.py` con `REQUIRE_USER_EVIDENCE=1` para el prompt. Añadir `experiment/scripts/tests` a `testpaths` de `pytest.ini` (la tarea 22.1 lo confirma).
     - _Requirements: 20.5, 23.4_
@@ -986,7 +996,7 @@ Orden de recorte, de lo más prescindible a lo menos:
   - [ ] 21.2 (acción del usuario) Ejecutar la sesión T3 en Kiro IDE y archivar su registro
     - Luis abre `experiment/treatment-3/session-workspace/` en Kiro IDE (versión que anota), pega el contenido de `T3_PROMPT.md` y deja que Kiro use los Skills. Es una sola ejecución por tratamiento (limitación declarada en el informe, R23.5).
     - Luis completa `experiment/treatment-3/SESSION_RECORD.md`: versión de Kiro, fecha, prompt, Skills activados en `.kiro/skills/` y lista de archivos producidos. Guarda la salida de Kiro en `experiment/treatment-3/session-workspace/` y la copia, sin editarla, a `experiment/treatment-3/output/` (salida de los Skills) y a las carpetas de handlers (`functions/`, `shared/`) que Kiro haya producido o reutilizado del Baseline. Cualquier edición manual posterior debe quedar anotada en el registro.
-    - El agente verifica con `REQUIRE_USER_EVIDENCE=1 python -m pytest skills/_test_support/test_kiro_sessions_record.py -q` que el registro esté completo y no inventa su contenido. Si Luis eligió en P-11 ejecutar los scripts a mano, el registro pasa a ser un registro de ejecución de scripts y esta tarea lo declara.
+    - El agente verifica con `REQUIRE_USER_EVIDENCE=1 python -m pytest skills/_test_support/test_kiro_sessions_record.py -q` que el registro esté completo y no inventa su contenido. La decisión P-11 (resuelta) fija que T3 es una sesión real de Kiro: un registro de ejecución manual de scripts no cumple esta tarea.
     - _Requirements: 23.4_
     - _Cláusula: FAS-3, FAS-4 (sesión de prueba en Kiro y experimento comparativo); OE4_
 
@@ -1003,10 +1013,10 @@ Orden de recorte, de lo más prescindible a lo menos:
 
 - [ ] 22. Evaluación: medidor de cobertura funcional MET-1 (E2; OE4-2, MET-1; R20)
   - [ ] 22.1 Utilidades comunes de los medidores: bloque `run`, estados y escritura de resultados
-    - Crear `experiment/scripts/run_info.py` con `run_block()` (hash del commit, fecha, versiones de Python, cfn-lint, SAM CLI o `null`, AWS CLI, Docker cliente y motor o `null` si `docker ps` falla, imagen de PostgreSQL_Prueba), los estados `medido`, `estimado` y `no medido` (este diseño no usa `estimado`), y `write_result(path, payload)` (UTF-8 sin BOM, sangría de 2 espacios, orden de claves de "Data Models"). Solo biblioteca estándar.
-    - Crear `experiment/scripts/tests/test_run_info.py`: el bloque `run` tiene los campos de R23.7 y el hash del commit; un resultado sin `run` falla la validación; `no medido` exige `reason`. Confirmar que `pytest.ini` incluye `experiment/scripts/tests` en `testpaths`; añadir el marcador `evaluation` a esas pruebas desde `conftest.py` raíz.
-    - _Requirements: 23.7, 27.3_
-    - _Cláusula: OE4 (evaluación reproducible); sec. 1.2_
+    - Crear `experiment/scripts/run_info.py` con `run_block()` (hash del commit, fecha, versiones de Python, cfn-lint, SAM CLI o `null`, AWS CLI, Docker cliente y motor o `null` si `docker ps` falla, imagen de PostgreSQL_Prueba), los estados `medido`, `estimado`, `no medido` y `no aplicable` (este diseño no usa `estimado`; `no aplicable` solo lo usa MET-3 del Baseline cuando el intento no es factible, R22.20), y `write_result(path, payload)` (UTF-8 sin BOM, sangría de 2 espacios, orden de claves de "Data Models"). Solo biblioteca estándar.
+    - Crear `experiment/scripts/tests/test_run_info.py`: el bloque `run` tiene los campos de R23.7 y el hash del commit; un resultado sin `run` falla la validación; `no medido` exige `reason`; `no aplicable` exige `reason` y la evidencia del intento (comando, salida y fecha) y no admite `percent`. Confirmar que `pytest.ini` incluye `experiment/scripts/tests` en `testpaths`; añadir el marcador `evaluation` a esas pruebas desde `conftest.py` raíz.
+    - _Requirements: 22.20, 23.7, 27.3_
+    - _Cláusula: OE4 (evaluación reproducible); sec. 1.2; sec. 6.5 (el resultado se registra por recurso); el estado `no aplicable` es decisión del usuario (P-11)_
 
   - [ ] 22.2 (rojo) Las ocho cifras, el umbral y la mejora relativa
     - Ampliar `skills/_test_support/generators.py` con `met1_figures()` (ocho conteos de 0 a 29 por tratamiento, Entorno y Variante, con estado `medido` o `no medido`) y `case_orders()` (permutaciones del orden de los casos).
@@ -1091,17 +1101,17 @@ Orden de recorte, de lo más prescindible a lo menos:
 - [ ] 24. Evaluación: informe comparativo (E5) con MET-1 y MET-2 (OE4-1, MET-4; R23)
   - [ ] 24.1 (rojo) Reglas del informe: etiquetas, umbrales, ocho cifras y declaraciones obligatorias
     - Crear `experiment/scripts/tests/test_build_report.py` sobre resultados sintéticos y `experiment/scripts/build_report.py`:
-    - **Property 33: El informe de evaluación nunca declara más de lo que midió**: un umbral se declara cumplido solo si la métrica es `medido` y el valor lo supera; con `no medido` (por ejemplo, PostgreSQL_Prueba sin motor de Docker para MET-1, o autorización o SAM CLI ausentes para MET-3) el informe lista qué falta y no declara el umbral (R20.9, R23.2); MET-2 siempre con Cifra_Principal y las dos Cotas, y con "solo la Cota optimista alcanza" declarado sin cumplir (R21.6, R23.8); MET-3 con y sin la exclusión de plantillas que exigen imagen y con la sensibilidad que excluye fallas externas (R23.8).
+    - **Property 33: El informe de evaluación nunca declara más de lo que midió**: un umbral se declara cumplido solo si la métrica es `medido` y el valor lo supera; con `no medido` (por ejemplo, PostgreSQL_Prueba sin motor de Docker para MET-1, o autorización o SAM CLI ausentes para MET-3) el informe lista qué falta y no declara el umbral (R20.9, R23.2); MET-2 siempre con Cifra_Principal y las dos Cotas, y con "solo la Cota optimista alcanza" declarado sin cumplir (R21.6, R23.8); MET-3 con y sin la exclusión de plantillas que exigen imagen y con la sensibilidad que excluye fallas externas (R23.8); MET-3 del Baseline con un intento no factible se muestra `no aplicable` con el motivo exacto y la evidencia del intento, nunca como 0 %, sin calcular la mejora relativa, y el umbral de MET-3 se evalúa solo sobre la tasa de T3 (R22.20, R22.21, R23.14).
     - **Property 41: El informe publica siempre las ocho cifras y declara lo que implican**: una sola tabla con las ocho cifras en orden fijo (una principal, una comparable, seis de control), sin omitir la menos favorable; la explicación de qué mide cada Entorno; la declaración de que el Baseline en el Entorno_Común puede igualar a T3; y, si la cifra 4 es mayor o igual que la 3, la declaración expresa que atribuye la diferencia en el Entorno_Entregado a la infraestructura de base de datos y no al código de los handlers (R23.9, R23.10, R23.11, R23.12).
-    - **Property 42 (parte del informe): La mejora relativa nunca divide por cero**: con comparable 0, "mejora relativa no definida (cifra comparable 0)" y diferencia absoluta en endpoints y puntos porcentuales; nunca un cociente, infinito ni porcentaje inventado (R23.13).
-    - Otras comprobaciones de contenido: tabla Baseline frente a T3 de las tres métricas con valor, umbral y mejora relativa, cada valor marcado `medido`, `estimado` o `no medido` (R23.1); tabla de procedencia por artefacto de T3 (R23.3); limitaciones (una ejecución por tratamiento, un investigador, Baseline no re-ejecutado, handlers de T3 reutilizados del Baseline, salida de Claude no archivada, servicios de AWS simulados en la verificación dinámica) (R23.5, R19.6); las métricas de `measure_coverage.py` (tiempo, intervenciones, anti-patrones, páginas) como complementarias y no como criterio (R23.6); versiones y hash del commit (R23.7); el 62 % como promedio ponderado por capas (R20.7); el Baseline sin MET-3 por producir `serverless.yml` y no una Plantilla_SAM, salvo que Luis haya elegido medirlo en P-11 (R22.17).
-    - _Requirements: 19.6, 20.7, 20.9, 21.6, 22.17, 23.1, 23.2, 23.3, 23.5, 23.6, 23.7, 23.8, 23.9, 23.10, 23.11, 23.12, 23.13_
+    - **Property 42 (parte del informe): La mejora relativa nunca divide por cero**: con comparable 0, "mejora relativa no definida (cifra comparable 0)" y diferencia absoluta en endpoints y puntos porcentuales; nunca un cociente, infinito ni porcentaje inventado (R23.13); lo mismo para MET-3 cuando la tasa medida del Baseline es 0: diferencia en puntos porcentuales y "mejora relativa no definida (tasa comparable 0)" (R23.15).
+    - Otras comprobaciones de contenido: tabla Baseline frente a T3 de las tres métricas con valor, umbral y mejora relativa, cada valor marcado `medido`, `estimado` o `no medido` (R23.1); tabla de procedencia por artefacto de T3 (R23.3); limitaciones (una ejecución por tratamiento, un investigador, Baseline no re-ejecutado, handlers de T3 reutilizados del Baseline, servicios de AWS simulados en la verificación dinámica) (R23.5); las cifras de Claude citadas tal como las declara el anteproyecto, con su procedencia (Informe_Claude fuera del repositorio, modelo declarado por el usuario, 13,8 %, "aproximadamente 15-20 %" y 78 gaps del informe) sin modificar ninguna cifra del anteproyecto (R19.6); las métricas de `measure_coverage.py` (tiempo, intervenciones, anti-patrones, páginas) como complementarias y no como criterio (R23.6); versiones y hash del commit (R23.7); el 62 % como promedio ponderado por capas (R20.7); MET-3 del Baseline medido con el procedimiento de empaquetado usado o `no aplicable` con su motivo y su evidencia, con la declaración de que produce `serverless.yml` y no una Plantilla_SAM (R22.17, R22.20, R23.14).
+    - _Requirements: 19.6, 20.7, 20.9, 21.6, 22.17, 22.20, 22.21, 23.1, 23.2, 23.3, 23.5, 23.6, 23.7, 23.8, 23.9, 23.10, 23.11, 23.12, 23.13, 23.14, 23.15_
     - _Cláusula: OE4 (comparación cuantitativa y tabulación de la mejora relativa); MET-1, MET-2, MET-3; sec. 6.5_
 
   - [ ] 24.2 Generador del informe `build_report.py` (E5)
-    - Crear `experiment/scripts/build_report.py`: lee `experiment/results/*.json`, `provenance.json` y `SESSION_RECORD.md` y escribe `experiment/EVALUATION_REPORT.md` en español con las once reglas de E5 de `design.md`. Las figuras de MET-1 salen de `functional_figures.build_figures` sin reordenar. Una métrica sin archivo de resultados aparece `no medido` con su motivo. El texto "cumple el umbral" solo se escribe con los criterios de la Property 33.
+    - Crear `experiment/scripts/build_report.py`: lee `experiment/results/*.json`, `provenance.json` y `SESSION_RECORD.md` y escribe `experiment/EVALUATION_REPORT.md` en español con las trece reglas de E5 de `design.md`. Las figuras de MET-1 salen de `functional_figures.build_figures` sin reordenar. Una métrica sin archivo de resultados aparece `no medido` con su motivo; MET-3 del Baseline lee el bloque `baseline` de `deployability.json` y aparece `medido` o `no aplicable` con su motivo y su evidencia (reglas 12 y 13 de E5). El texto "cumple el umbral" solo se escribe con los criterios de la Property 33.
     - Verificar: `python -m pytest experiment/scripts/tests/test_build_report.py -q`.
-    - _Requirements: 23.1, 23.2, 23.3, 23.5, 23.6, 23.7, 23.8, 23.9, 23.13_
+    - _Requirements: 23.1, 23.2, 23.3, 23.5, 23.6, 23.7, 23.8, 23.9, 23.13, 23.14, 23.15_
     - _Cláusula: OE4; MET-4 (tabular y calcular la mejora relativa)_
 
   - [ ] 24.3 Generar el informe parcial con MET-1 y MET-2 medidos
@@ -1112,24 +1122,24 @@ Orden de recorte, de lo más prescindible a lo menos:
 
 - [ ] 25. Evaluación: preparación del medidor de desplegabilidad MET-3 (E4; OE4-2, MET-3, ALC-S, ALC-X; R22)
   - [ ] 25.1 (acción del usuario) Confirmar y registrar la Autorización_Despliegue
-    - El agente crea `experiment/DEPLOY_AUTHORIZATION.md` con los términos de P-6: cuenta de AWS 123677442970, región us-east-1, uso exclusivo para medir MET-3, simulacro previo sin llamadas a AWS, lista de recursos con costo y estimación por hora y total, despliegue sin nueva autorización mientras el total no supere 10 USD y confirmación del usuario si lo supera, borrado de toda la infraestructura el mismo día con `cleanup_infrastructure.ps1` y verificación de que no quedan stacks `kiro-migration` ni bucket `kiro-lambda-code-*`, y la fecha de registro (la del día en que se crea).
+    - El agente crea `experiment/DEPLOY_AUTHORIZATION.md` con los términos de P-6: cuenta de AWS 123677442970, región us-east-1, uso exclusivo para medir MET-3, simulacro previo sin llamadas a AWS, lista de recursos con costo y estimación por hora y total, despliegue sin nueva autorización mientras el total no supere 10 USD y confirmación del usuario si lo supera, borrado de toda la infraestructura el mismo día con `cleanup_infrastructure.ps1` y verificación de que no quedan stacks `kiro-migration` ni bucket `kiro-lambda-code-*`, y la fecha de registro (la del día en que se crea). Anota también que el intento de medir MET-3 del Baseline (R22.17, P-11) forma parte de MET-3: se hace en la misma cuenta y región, con el mismo simulacro, el tope de 10 USD compartido con T3 (la estimación suma ambos despliegues) y el borrado el mismo día que T3.
     - Luis lee el documento y confirma que sigue vigente (o lo corrige). Sin esta confirmación el Medidor informa MET-3 "no medida" (R22.2).
-    - Crear `experiment/scripts/tests/test_deploy_authorization.py`: el archivo contiene la cuenta, la región, el tope de 10 USD, las condiciones de los criterios 5 a 9 y una fecha `AAAA-MM-DD`.
-    - _Requirements: 22.1, 22.2_
+    - Crear `experiment/scripts/tests/test_deploy_authorization.py`: el archivo contiene la cuenta, la región, el tope de 10 USD, las condiciones de los criterios 5 a 9, la mención del intento sobre el Baseline con el tope compartido y una fecha `AAAA-MM-DD`.
+    - _Requirements: 22.1, 22.2, 22.18_
     - _Cláusula: ALC-S (acceso a una cuenta de AWS para validar la desplegabilidad); ALC-X (entorno controlado); ETI (costos operativos no anticipados); MET-3_
 
   - [ ] 25.2 Plan de despliegue, denominador y tarifas con fuente
-    - Crear `experiment/treatment-3/deploy-plan.json` (formato de "Data Models"): `project_prefix: kiro-migration`, bucket `kiro-lambda-code-<cuenta>-<n>` y, en el orden de las guías de despliegue de los Skills, los stacks de VPC, RDS, SSM, authorizer, S3, función prefirmada, observabilidad y API de la fase final, cada uno con plantilla, `build`, capacidades, parámetros con su origen (literal, variable de entorno o salida de un stack anterior) y `requires_container_image`. El denominador incluye todas las plantillas que los Skills generan para el Monolito_Referencia; las que exigen imagen de contenedor (Fargate, App Runner) se validan de forma estática y se despliegan solo con imagen parametrizada (el Monolito_Referencia no las genera, R22.14, R22.15). Las fases 0 a N-1 se declaran no desplegadas (R22.16). Si Luis eligió otra cosa en P-8, ajustar.
+    - Crear `experiment/treatment-3/deploy-plan.json` (formato de "Data Models"): `project_prefix: kiro-migration`, bucket `kiro-lambda-code-<cuenta>-<n>` y, en el orden de las guías de despliegue de los Skills, los stacks de VPC, RDS, SSM, authorizer, S3, función prefirmada, observabilidad y API de la fase final, cada uno con plantilla, `build`, capacidades, parámetros con su origen (literal, variable de entorno o salida de un stack anterior) y `requires_container_image`. El denominador incluye todas las plantillas que los Skills generan para el Monolito_Referencia; las que exigen imagen de contenedor (Fargate, App Runner) se validan de forma estática y se despliegan solo con imagen parametrizada (el Monolito_Referencia no las genera, R22.14, R22.15). Las fases 0 a N-1 se declaran no desplegadas (R22.16). La decisión P-8 (confirmada) no cambia el plan: el monolito no se aloja. La clave `baseline_stack` del plan y las tarifas de los recursos con costo de la Plantilla_Baseline_Empaquetada las añade la tarea 25.10 si el empaquetado produce una plantilla (D-21).
     - Crear `experiment/cost-rates.json` con las tarifas por hora de NAT Gateway, Aurora Serverless v2, RDS Proxy y los demás recursos con costo del plan, cada una con la fuente (URL de la página oficial de precios de AWS) y la fecha de consulta. Consultar la página oficial; no inventar valores. Si una tarifa no se puede verificar, marcarla `no verificada` y avisar a Luis.
     - Crear `experiment/scripts/tests/test_deploy_plan.py`: el orden de los stacks coincide con el de las guías y con `experiment/treatment-3/tests/test_stack_order.py`; cada plantilla del plan existe en la salida de la cadena y pasa cfn-lint; las tarifas tienen fuente y fecha.
-    - _Requirements: 22.7, 22.10, 22.14, 22.15, 22.16_
+    - _Requirements: 22.7, 22.10, 22.14, 22.15, 22.16, 22.17_
     - _Cláusula: MET-3 (recursos del template SAM que se despliegan); ETI (costos); ALC-X_
 
   - [ ] 25.3 (rojo) Protocolo del Medidor con `aws` y `sam` simulados
-    - Crear `experiment/scripts/tests/test_measure_deployability.py` con ejecutables falsos `aws` y `sam` al inicio del `PATH` que registran cada llamada y devuelven respuestas de ejemplo (fixture en `skills/_test_support/fake_cli.py`): sin Autorización_Despliegue vigente, cero llamadas que creen, modifiquen o eliminen recursos y MET-3 queda "no medida", sin estimarla a partir de cfn-lint ni de `sam validate` (R22.2); sin SAM CLI o con una plantilla que no pasa `sam validate --lint`, termina sin desplegar con el motivo y las instrucciones de instalación (R22.4); cuenta o región distintas de 123677442970 y us-east-1, termina sin crear (R22.5); el simulacro precede a cualquier despliegue, no invoca la CLI de AWS y, si falla, no se despliega (R22.6); la lista de recursos con costo y la estimación por hora y total, con fuente y fecha de tarifas, se presentan antes de desplegar (R22.7); con total de hasta 10 USD despliega sin pedir autorización nueva y con más espera la confirmación (R22.8); la limpieza se ejecuta el mismo día aunque falle el despliegue y verifica que no quedan stacks `kiro-migration` ni bucket `kiro-lambda-code-*` (R22.9); el primer intento es una sola pasada en el orden del plan, sin editar archivos y con solo los parámetros declarados, y registra los valores suministrados (R22.10).
-    - Reglas de conteo (R22.11 a R22.17): la unidad es el recurso lógico tras la transformación SAM; un recurso no creado por fallo previo o reversión cuenta como no desplegado; una causa externa (cuota, permisos, colisión de nombre) cuenta como no desplegado, se anota aparte y se informa la sensibilidad que la excluye; las plantillas con imagen de contenedor se validan de forma estática y su exclusión se declara con la tasa con y sin ella; las fases no desplegadas se declaran; el Baseline no se mide por defecto (P-11).
-    - _Requirements: 22.2, 22.4, 22.5, 22.6, 22.7, 22.8, 22.9, 22.10, 22.11, 22.12, 22.13, 22.14, 22.15, 22.16, 22.17_
-    - _Cláusula: MET-3 (primer intento sin modificación manual); ALC-X; ETI_
+    - Crear `experiment/scripts/tests/test_measure_deployability.py` con ejecutables falsos `aws`, `sam` y `serverless` al inicio del `PATH` que registran cada llamada y devuelven respuestas de ejemplo (fixture en `skills/_test_support/fake_cli.py`): sin Autorización_Despliegue vigente, cero llamadas que creen, modifiquen o eliminen recursos y MET-3 queda "no medida", sin estimarla a partir de cfn-lint ni de `sam validate` (R22.2); sin SAM CLI o con una plantilla que no pasa `sam validate --lint`, termina sin desplegar con el motivo y las instrucciones de instalación (R22.4); cuenta o región distintas de 123677442970 y us-east-1, termina sin crear (R22.5); el simulacro precede a cualquier despliegue, no invoca la CLI de AWS y, si falla, no se despliega (R22.6); la lista de recursos con costo y la estimación por hora y total, con fuente y fecha de tarifas, se presentan antes de desplegar (R22.7); con total de hasta 10 USD despliega sin pedir autorización nueva y con más espera la confirmación (R22.8); la limpieza se ejecuta el mismo día aunque falle el despliegue y verifica que no quedan stacks `kiro-migration` ni bucket `kiro-lambda-code-*` (R22.9); el primer intento es una sola pasada en el orden del plan, sin editar archivos y con solo los parámetros declarados, y registra los valores suministrados (R22.10).
+    - Reglas de conteo y de intento sobre el Baseline (R22.11 a R22.21): la unidad es el recurso lógico tras la transformación SAM; un recurso no creado por fallo previo o reversión cuenta como no desplegado; una causa externa (cuota, permisos, colisión de nombre) cuenta como no desplegado, se anota aparte y se informa la sensibilidad que la excluye; las plantillas con imagen de contenedor se validan de forma estática y su exclusión se declara con la tasa con y sin ella; las fases no desplegadas se declaran; el Baseline se intenta medir con el mismo protocolo sobre la Plantilla_Baseline_Empaquetada y suma su estimación de costo a la de T3 bajo el mismo tope de 10 USD (R22.17, R22.18, con `serverless`, `aws` y `sam` simulados); un intento no factible es `no aplicable` con motivo y evidencia, nunca 0 % (R22.20); el umbral de 80 % se aplica solo a la tasa de T3 (R22.21). Las pruebas del empaquetado propiamente dicho están en la tarea 25.9.
+    - _Requirements: 22.2, 22.4, 22.5, 22.6, 22.7, 22.8, 22.9, 22.10, 22.11, 22.12, 22.13, 22.14, 22.15, 22.16, 22.17, 22.18, 22.20, 22.21_
+    - _Cláusula: MET-3 (primer intento sin modificación manual); FAS-1 y sec. 6.5 (baseline con tasa de desplegabilidad y tabulación sin Skills frente a con Skills); ALC-X; ETI_
 
   - [ ]* 25.4 Prueba de propiedad: la contabilidad de despliegue nunca infla el éxito
     - **Property 36: La contabilidad de despliegue nunca cuenta dos veces ni infla el éxito**
@@ -1144,61 +1154,84 @@ Orden de recorte, de lo más prescindible a lo menos:
     - _Cláusula: MET-3; ETI_
 
   - [ ] 25.6 Medidor `measure_deployability.py` (E4)
-    - Crear `experiment/scripts/measure_deployability.py` con el protocolo de `design.md`: leer la autorización, `sam --version` y `sam validate --lint` de cada plantilla, `aws sts get-caller-identity` (cuenta y región), simulacro (`--dry-run` propio y `experiment/treatment-3/redeploy_all.ps1 -DryRun`, sin llamadas a AWS), lista de recursos con costo con `cost-rates.json`, primera pasada con `sam deploy --template-file ... --stack-name ... --s3-bucket kiro-lambda-code-<cuenta>-<n> --capabilities CAPABILITY_IAM --no-confirm-changeset --parameter-overrides ...`, registro de eventos de cada stack (estado final e instante por recurso), limpieza con `experiment/treatment-3/cleanup_infrastructure.ps1`, verificación de que no quedan recursos, y cálculo de la Tasa_Desplegabilidad con sus variantes. Escribe `experiment/results/deployability.json` (formato de "Data Models"). Modos: `--dry-run` (no toca AWS) y `--deploy` (solo con la orden explícita de Luis). Si Luis eligió medir el Baseline en P-11, añadir `--treatment baseline` con `serverless package`.
+    - Crear `experiment/scripts/measure_deployability.py` con el protocolo de `design.md`: leer la autorización, `sam --version` y `sam validate --lint` de cada plantilla, `aws sts get-caller-identity` (cuenta y región), simulacro (`--dry-run` propio y `experiment/treatment-3/redeploy_all.ps1 -DryRun`, sin llamadas a AWS), lista de recursos con costo con `cost-rates.json`, primera pasada con `sam deploy --template-file ... --stack-name ... --s3-bucket kiro-lambda-code-<cuenta>-<n> --capabilities CAPABILITY_IAM --no-confirm-changeset --parameter-overrides ...`, registro de eventos de cada stack (estado final e instante por recurso), limpieza con `experiment/treatment-3/cleanup_infrastructure.ps1`, verificación de que no quedan recursos, y cálculo de la Tasa_Desplegabilidad con sus variantes. Escribe `experiment/results/deployability.json` (formato de "Data Models"). Modos: `--dry-run` (no toca AWS) y `--deploy` (solo con la orden explícita de Luis). Añadir `--treatment baseline` (D-21, P-11 resuelta): lee `experiment/results/baseline-packaging.json` que escribe `package_baseline.py` (tarea 25.10) y aplica a la Plantilla_Baseline_Empaquetada el mismo protocolo que a T3 (autorización, `sam validate --lint`, cuenta y región, simulacro, estimación de costo sumada a la de T3 bajo el tope de 10 USD, primer intento en una sola pasada, eventos por recurso, nombre de stack con prefijo `kiro-migration-baseline` y limpieza el mismo día); escribe el bloque `baseline` de `deployability.json` (formato de "Data Models") con `status` `medido`, `no aplicable` (con `reason` y `attempt.evidence`, sin `rate`) o `no medido`. El umbral de 80 % se evalúa solo sobre la tasa de T3 (`threshold_applies_to: t3`).
     - Verificar: `python -m pytest experiment/scripts/tests/test_measure_deployability.py -q`.
-    - _Requirements: 22.2, 22.4, 22.5, 22.6, 22.7, 22.8, 22.9, 22.10, 22.11, 22.12, 22.13_
-    - _Cláusula: MET-3 (desplegabilidad con `sam deploy`); OE4_
+    - _Requirements: 22.2, 22.4, 22.5, 22.6, 22.7, 22.8, 22.9, 22.10, 22.11, 22.12, 22.13, 22.17, 22.18, 22.20, 22.21_
+    - _Cláusula: MET-3 (desplegabilidad con `sam deploy`); FAS-1 y sec. 6.5 (baseline con tasa de desplegabilidad); OE4_
 
   - [ ] 25.7 Comandos, permisos IAM, costo y limpieza de MET-3 en `REPRODUCIR.md`
-    - Completar la sección de MET-3 de `experiment/REPRODUCIR.md`: instalación de SAM CLI y comprobación `sam --version` (R22.3), comandos exactos de `measure_deployability.py --dry-run` y `--deploy`, cuenta necesaria, permisos IAM, región, estimación de costo con la fuente y el procedimiento de limpieza (R27.4).
-    - _Requirements: 22.3, 27.2, 27.4_
+    - Completar la sección de MET-3 de `experiment/REPRODUCIR.md`: instalación de SAM CLI y comprobación `sam --version` (R22.3), comandos exactos de `measure_deployability.py --dry-run` y `--deploy`, cuenta necesaria, permisos IAM, región, estimación de costo con la fuente y el procedimiento de limpieza (R27.4). Incluir el intento sobre el Baseline: instalación del CLI de Serverless compatible con `frameworkVersion: '3'` (con la advertencia de que puede exigir cuenta o licencia), los comandos exactos de `package_baseline.py` y de `measure_deployability.py --treatment baseline --dry-run` y `--deploy`, el tope de 10 USD compartido con T3 y el significado de `no aplicable`.
+    - _Requirements: 22.3, 22.17, 22.18, 22.19, 22.20, 27.2, 27.4_
     - _Cláusula: OE4; ALC-S; sec. 1.2 (reproducible)_
 
   - [ ] 25.8 Simulacro local sin llamadas a AWS
-    - Con el ejecutable `aws` falso en el `PATH` (registro de llamadas), ejecutar `python experiment/scripts/measure_deployability.py --dry-run` y `powershell -File experiment/treatment-3/redeploy_all.ps1 -DryRun`; comprobar que terminan bien, que el registro de llamadas a `aws` está vacío y que se imprimen la lista de recursos con costo y la estimación por hora y total. Anotar la estimación en `experiment/results/deployability-dryrun.json` (no es la medición).
+    - Con el ejecutable `aws` falso en el `PATH` (registro de llamadas), ejecutar `python experiment/scripts/measure_deployability.py --dry-run` (y, si 25.10 produjo una plantilla, `--treatment baseline --dry-run`) y `powershell -File experiment/treatment-3/redeploy_all.ps1 -DryRun`; comprobar que terminan bien, que el registro de llamadas a `aws` está vacío y que se imprimen la lista de recursos con costo y la estimación por hora y total. Anotar la estimación en `experiment/results/deployability-dryrun.json` (no es la medición).
     - _Requirements: 22.6, 22.7_
     - _Cláusula: MET-3; ETI (costos)_
+
+  - [ ] 25.9 (rojo) Intento sobre el Baseline: empaquetado sin modificar sus archivos, tiempo acotado y `no aplicable` con evidencia
+    - Crear `experiment/scripts/tests/test_package_baseline.py` con un ejecutable `serverless` falso al inicio del `PATH` (fixture `skills/_test_support/fake_cli.py` de la tarea 25.3) y una copia sintética del árbol del Baseline: (a) el hash del árbol de `monolith/serverless_taller/` es el mismo antes y después, y la salida del empaquetado queda solo en la carpeta de trabajo (R22.17); (b) con un `serverless package` que produce una plantilla CloudFormation, `experiment/results/baseline-packaging.json` registra la ruta de la plantilla, el comando, la salida, el código de salida, la fecha y el tiempo empleado; (c) con el CLI de Serverless ausente, con un error de cuenta o de licencia, con un fallo de empaquetado por causas ajenas a las plantillas o con el tiempo agotado, el resultado es `no aplicable` con el motivo exacto y la evidencia (comando, salida y fecha), sin `percent` y nunca 0 % (R22.19, R22.20); (d) el tiempo máximo es un parámetro con valor por defecto de 4 horas y la prueba lo agota con un reloj simulado; (e) el empaquetado no crea, modifica ni elimina recursos de AWS (el `aws` falso no registra llamadas de escritura; las lecturas para resolver `${ssm:...}` se permiten y se registran).
+    - **Property 33 (parte del intento sobre el Baseline)**: la prueba (c) verifica que ningún resultado `no aplicable` se expresa como 0 % ni lleva mejora relativa; el resto de la propiedad está en la tarea 24.1.
+    - Rojo esperado: falla porque `experiment/scripts/package_baseline.py` no existe.
+    - _Requirements: 22.17, 22.19, 22.20, 22.21_
+    - _Cláusula: MET-3; FAS-1 (sec. 6.4: el baseline incluye la tasa de desplegabilidad); sec. 6.5 (tabular sin Skills frente a con Skills); decisión P-11_
+
+  - [ ] 25.10 Empaquetar el Baseline en una copia de trabajo y registrar el resultado (`package_baseline.py`)
+    - Crear `experiment/scripts/package_baseline.py` (solo biblioteca estándar) según D-21 y la tabla de E4 de `design.md`: copia `monolith/serverless_taller/` a `experiment/results/baseline-work/` (carpeta fuera del control de versiones: añadirla a `.gitignore`), registra el hash del árbol original antes y después, ejecuta `serverless package` (o el procedimiento equivalente que documente) con un tiempo máximo de 4 horas de trabajo y escribe `experiment/results/baseline-packaging.json` con la plantilla obtenida o, si no es factible, `no aplicable` con el motivo exacto y la evidencia (comando, salida, código de salida y fecha).
+    - Ejecutarlo una vez sobre el Baseline real. Si el CLI de Serverless falta, el agente no lo instala: se detiene y pide a Luis (acción del usuario) que decida si instala el CLI compatible con `frameworkVersion: '3'`. Si Luis decide no instalarlo, si el CLI exige cuenta o licencia, o si el empaquetado obliga a editar archivos del Baseline, el resultado es `no aplicable` con ese motivo y la tarea termina. Si el empaquetado necesita valores para las variables `${ssm:...}`, se suministran como parámetros con valores de prueba registrados, y todo recurso que ello cree en la cuenta se borra en la limpieza de la tarea 27.3.
+    - Si hay plantilla: añadir `baseline_stack` a `experiment/treatment-3/deploy-plan.json` (nombre con prefijo `kiro-migration-baseline`, ruta de la plantilla, `requires_container_image: false`), añadir a `experiment/cost-rates.json` las tarifas con fuente y fecha de los recursos con costo de la plantilla, y ampliar `experiment/scripts/tests/test_deploy_plan.py` (tarea 25.2): el stack del Baseline lleva el prefijo y su plantilla existe y pasa `sam validate --lint` o se registra por qué no.
+    - Registrar en la respuesta el tiempo empleado y el resultado (plantilla obtenida o `no aplicable`). No editar ningún archivo del Baseline para que el empaquetado funcione.
+    - Verificar: `python -m pytest experiment/scripts/tests/test_package_baseline.py experiment/scripts/tests/test_deploy_plan.py -q`; `git status` sin cambios bajo `monolith/serverless_taller/`.
+    - _Requirements: 22.17, 22.18, 22.19, 22.20_
+    - _Cláusula: MET-3; FAS-1 (sec. 6.4); sec. 6.5; ETI (costos); decisión P-11_
 
 - [ ] 26. Checkpoint - Antes de medir MET-3
   - Con `Remove-Item Env:PYTHONIOENCODING,Env:PYTHONUTF8 -ErrorAction SilentlyContinue` ejecutado antes: `python -m pytest experiment -q` y `python -m pytest -q` completo sin fallos y con 1 `xfail` (contrato de revocación del Baseline).
   - `git diff --stat skills-freeze-v1.0 -- skills` vacío o explicado. Si cambió una plantilla, T3 y MET-3 se repiten con la etiqueta nueva y Luis debe saberlo ahora.
-  - Comprobar: `experiment/DEPLOY_AUTHORIZATION.md` presente con fecha, `sam --version` y `aws --version` correctos, `aws sts get-caller-identity` y región activa coinciden con 123677442970 y `us-east-1` (solo lecturas), simulacro de la tarea 25.8 sin llamadas a AWS, estimación total conocida (hasta 10 USD se despliega sin nueva autorización; si supera 10 USD, Luis debe confirmar en la tarea 27.1), `deploy-plan.json` y `cost-rates.json` con fuente y fecha.
+  - Comprobar: `experiment/DEPLOY_AUTHORIZATION.md` presente con fecha, `sam --version` y `aws --version` correctos, `aws sts get-caller-identity` y región activa coinciden con 123677442970 y `us-east-1` (solo lecturas), simulacro de la tarea 25.8 sin llamadas a AWS, estimación total conocida (hasta 10 USD se despliega sin nueva autorización; si supera 10 USD, Luis debe confirmar en la tarea 27.1), `deploy-plan.json` y `cost-rates.json` con fuente y fecha. Del intento sobre el Baseline (tarea 25.10): `experiment/results/baseline-packaging.json` presente, con la plantilla empaquetada o con `no aplicable` y su motivo y evidencia; `git status` sin cambios bajo `monolith/serverless_taller/`; y la estimación total que suma T3 y el Baseline bajo el tope de 10 USD.
   - Pedir a Luis que fije el día de la tarea 27. El despliegue y el borrado ocurren el mismo día: no empezar después de media tarde ni un día antes de un feriado, para poder borrar todo.
   - Preguntar a Luis si hay dudas antes de crear recursos con costo.
-  - _Requirements: 22.1, 22.2, 22.3, 22.5, 22.6, 22.7, 22.8_
+  - _Requirements: 22.1, 22.2, 22.3, 22.5, 22.6, 22.7, 22.8, 22.17, 22.18, 22.19, 22.20_
   - _Cláusula: MET-3; ALC-X; ETI (costos operativos no anticipados)_
 
 - [ ] 27. Evaluación: medición de MET-3 con despliegue autorizado (el usuario inicia) (E4; MET-3, ALC-S; R22)
   - [ ] 27.1 (el usuario inicia) Confirmar el día, la estimación de costo y el simulacro
-    - Luis elige el día (tarea 26) y pide al agente ejecutar `python experiment/scripts/measure_deployability.py --dry-run` (sin llamadas a AWS). El agente presenta la lista de recursos con costo (NAT Gateway, Aurora Serverless v2, RDS Proxy y los demás del plan), la estimación por hora y el total de la sesión (tarifa por hora multiplicada por la duración prevista, con fuente y fecha de las tarifas).
+    - Luis elige el día (tarea 26) y pide al agente ejecutar `python experiment/scripts/measure_deployability.py --dry-run` (sin llamadas a AWS). El agente presenta la lista de recursos con costo (NAT Gateway, Aurora Serverless v2, RDS Proxy y los demás del plan), la estimación por hora y el total de la sesión (tarifa por hora multiplicada por la duración prevista, con fuente y fecha de las tarifas). Si la tarea 25.10 produjo una plantilla del Baseline, el simulacro incluye también `python experiment/scripts/measure_deployability.py --treatment baseline --dry-run` y el total suma el despliegue de T3 y el del Baseline (R22.18); si 25.10 terminó en `no aplicable`, el total es solo el de T3.
     - Si el total no supera 10 USD, se continúa sin nueva autorización. Si lo supera, el agente se detiene y espera la confirmación explícita de Luis; sin ella no hay despliegue.
     - Comprobar de nuevo, solo lectura: `sam --version`, `aws sts get-caller-identity` (cuenta 123677442970) y la región `us-east-1`. Si algo difiere, no se crea ningún recurso (R22.5).
-    - _Requirements: 22.4, 22.5, 22.6, 22.7, 22.8_
+    - _Requirements: 22.4, 22.5, 22.6, 22.7, 22.8, 22.18_
     - _Cláusula: MET-3; ETI (costos operativos no anticipados); ALC-X_
 
   - [ ] 27.2 (el usuario inicia) Primera pasada de despliegue con `sam deploy`
     - Solo con la orden explícita de Luis en esa sesión: `python experiment/scripts/measure_deployability.py --deploy`. Una sola pasada en el orden del plan, sin editar ningún archivo generado y con solo los parámetros que declaran las plantillas, registrando los valores suministrados (R22.10). Los eventos de cada stack se registran con su estado final y su instante (R22.12). El agente no corrige, reintenta ni edita plantillas para mejorar la tasa: un fallo se registra como no desplegado con su causa.
-    - Las plantillas de Fargate y App Runner no aplican al Monolito_Referencia (todos sus endpoints son `lambda`) y la exclusión se declara en el informe (R22.14, R22.15). Las fases no desplegadas se declaran (R22.16).
+    - Las plantillas de Fargate y App Runner no aplican al Monolito_Referencia (todos sus endpoints son `lambda`) y la exclusión se declara en el informe (R22.14, R22.15). Las fases no desplegadas se declaran (R22.16). Esta tarea despliega solo T3; el intento sobre el Baseline es la tarea 27.5.
     - _Requirements: 22.10, 22.11, 22.12, 22.13, 22.14, 22.15, 22.16_
     - _Cláusula: MET-3 (recursos que se despliegan con `sam deploy` en el primer intento sin modificación manual); OE4_
 
   - [ ] 27.3 (el usuario inicia) Limpieza el mismo día y verificación de que no queda nada
-    - Ese mismo día, aunque el despliegue haya fallado a medias: `powershell -File experiment/treatment-3/cleanup_infrastructure.ps1`. Verificar con lecturas que no quedan stacks cuyo nombre empieza por `kiro-migration` ni buckets `kiro-lambda-code-*` en la cuenta 123677442970 y la región `us-east-1` (`aws cloudformation list-stacks --region us-east-1 --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE ROLLBACK_COMPLETE CREATE_FAILED DELETE_FAILED` filtrando el prefijo; `aws s3 ls | Select-String kiro-lambda-code`). Si algo queda, borrarlo antes de terminar la sesión y anotarlo.
+    - Ese mismo día, aunque el despliegue haya fallado a medias: `powershell -File experiment/treatment-3/cleanup_infrastructure.ps1`. Verificar con lecturas que no quedan stacks cuyo nombre empieza por `kiro-migration` ni buckets `kiro-lambda-code-*` en la cuenta 123677442970 y la región `us-east-1` (`aws cloudformation list-stacks --region us-east-1 --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE ROLLBACK_COMPLETE CREATE_FAILED DELETE_FAILED` filtrando el prefijo; `aws s3 ls | Select-String kiro-lambda-code`). Si algo queda, borrarlo antes de terminar la sesión y anotarlo. La limpieza cubre también el stack del Baseline de la tarea 27.5 (prefijo `kiro-migration-baseline`) y cualquier recurso o parámetro de prueba que la tarea 25.10 haya creado en la cuenta (R22.18).
     - _Requirements: 22.9_
     - _Cláusula: ALC-X (entorno controlado); ETI (costos); MET-3_
 
   - [ ] 27.4 Registrar el resultado de MET-3 y regenerar el informe
-    - Verificar que `experiment/results/deployability.json` tiene `status`, la tasa con y sin la exclusión de plantillas con imagen, la sensibilidad sin fallas externas, las fallas externas con su causa, las fases no desplegadas y el estado de la limpieza. Ejecutar `python experiment/scripts/build_report.py`. La tasa se informa tal como salió: si es de 80 % o menos, el umbral no se declara cumplido.
+    - Verificar que `experiment/results/deployability.json` tiene `status`, la tasa con y sin la exclusión de plantillas con imagen, la sensibilidad sin fallas externas, las fallas externas con su causa, las fases no desplegadas y el estado de la limpieza, y que el bloque `baseline` tiene `status` `medido` (con su tasa, calculada con la misma regla de conteo), `no aplicable` (con `reason` y la evidencia del intento, sin tasa y nunca 0 %) o `no medido`. Ejecutar `python experiment/scripts/build_report.py`. La tasa de T3 se informa tal como salió: si es de 80 % o menos, el umbral no se declara cumplido; el umbral se aplica solo a T3 (R22.21).
     - Si MET-3 no pudo medirse (sin SAM CLI, sin autorización vigente, cuenta o región distintas, costo no aprobado o falta de tiempo), `deployability.json` queda `no medido` con el motivo y el informe lo declara sin estimarla (R22.2, R23.2). Es el único recorte aceptado que deja una métrica sin cifra.
     - `git add experiment/results experiment/EVALUATION_REPORT.md; git commit -m "feat(experiment): resultados de MET-3 y limpieza verificada"`.
-    - _Requirements: 22.2, 22.11, 22.13, 22.15, 23.2, 23.8, 27.3_
+    - _Requirements: 22.2, 22.11, 22.13, 22.15, 22.20, 22.21, 23.2, 23.8, 23.14, 27.3_
     - _Cláusula: MET-3 (umbral superior al 80 %); OE4_
+
+  - [ ] 27.5 (el usuario inicia) Primera pasada de despliegue del Baseline con `sam deploy`, solo si la tarea 25.10 produjo una plantilla
+    - Se ejecuta el mismo día que 27.2, después de ella y antes de la limpieza de 27.3: el orden de ejecución lo fija el grafo de dependencias y no el número de la tarea. Si `experiment/results/baseline-packaging.json` indica `no aplicable`, esta tarea no despliega nada y confirma que el bloque `baseline` de `deployability.json` queda `no aplicable` con el motivo y la evidencia de 25.10, sin tasa y nunca como 0 %.
+    - Con plantilla y solo con la orden explícita de Luis en esa sesión: `python experiment/scripts/measure_deployability.py --treatment baseline --deploy`. Mismo procedimiento que T3: una sola pasada, sin editar ningún archivo, con solo los parámetros que declara la plantilla (valores registrados), eventos de cada stack con estado final e instante (R22.10, R22.12), cuenta 123677442970, región us-east-1 y estimación de costo ya sumada a la de T3 en 27.1 bajo el tope de 10 USD (R22.18). Un fallo se registra como no desplegado con su causa; el agente no corrige, no reintenta y no edita la plantilla ni los archivos del Baseline para mejorar la tasa.
+    - El nombre del stack lleva el prefijo `kiro-migration-baseline`, de modo que la limpieza de 27.3 y su verificación lo cubren el mismo día.
+    - _Requirements: 22.10, 22.11, 22.12, 22.13, 22.17, 22.18, 22.20_
+    - _Cláusula: MET-3 (sec. 6.5: `sam deploy` sobre el output de Kiro, con éxito o fallo por recurso); FAS-1 (sec. 6.4: el baseline incluye la tasa de desplegabilidad); OE4_
 
 - [ ] 28. Informe final, trazabilidad y documentación (OE4-1; R23, R26, R27)
   - [ ] 28.1 Generar el informe final con las tres métricas
-    - Ejecutar `python experiment/scripts/build_report.py` con los resultados de MET-1, MET-2 y MET-3 y revisar el informe completo: cada valor marcado `medido` o `no medido`; las ocho cifras de MET-1 en una sola tabla con la principal, la comparable y el control; Cifra_Principal y Cotas de MET-2; MET-3 con y sin exclusión y con la sensibilidad; procedencia de T3; limitaciones; versiones y hash del commit. Ningún umbral declarado cumplido sin medición.
+    - Ejecutar `python experiment/scripts/build_report.py` con los resultados de MET-1, MET-2 y MET-3 y revisar el informe completo: cada valor marcado `medido` o `no medido` (y `no aplicable` solo para MET-3 del Baseline, con su motivo y su evidencia); las ocho cifras de MET-1 en una sola tabla con la principal, la comparable y el control; Cifra_Principal y Cotas de MET-2; MET-3 con y sin exclusión y con la sensibilidad, y MET-3 del Baseline medido o `no aplicable` (nunca 0 % si no aplica); procedencia de T3 y procedencia de las cifras de Claude; limitaciones; versiones y hash del commit. Ningún umbral declarado cumplido sin medición.
     - Verificar: `python -m pytest experiment/scripts/tests/test_build_report.py -q`; `git add experiment/EVALUATION_REPORT.md; git commit -m "docs(experiment): informe de evaluacion final"`.
-    - _Requirements: 23.1, 23.2, 23.3, 23.5, 23.6, 23.7, 23.8, 23.9, 23.10, 23.11, 23.12, 23.13_
+    - _Requirements: 19.6, 23.1, 23.2, 23.3, 23.5, 23.6, 23.7, 23.8, 23.9, 23.10, 23.11, 23.12, 23.13, 23.14, 23.15_
     - _Cláusula: OE4 (comparación cuantitativa Kiro sin Skills frente a Kiro con Skills); MET-1, MET-2, MET-3_
 
   - [ ] 28.2 Completar y verificar la matriz de trazabilidad
@@ -1258,7 +1291,7 @@ Ninguna cláusula del anteproyecto queda sin tarea. "Cumple" lista las tareas qu
 | OG-4 | Reducir brechas de la capa de observabilidad | 16.11, 16.19; X-Ray: 10.7, 10.16, 13.4, 13.11 | 11, 14, 17 |
 | OG-5 | Reducir brechas de la capa de operación | 10.8, 10.17, 16.12, 16.20 | 11, 17 |
 | OG-6 | Migrar monolitos Flask a serverless en AWS | 19.1, 19.2 (cadena completa 01 a 05) | 20 |
-| OE1 | Caracterizar brechas; clasificar por capa, causa raíz y severidad | 1.4, 2.4, 2.5, 2.8, 4.9, 16.8, 16.18, 19.4 | 3, 17, 29 |
+| OE1 | Caracterizar brechas con experimentos con Claude y con Kiro; clasificar por capa, causa raíz y severidad | 1.4, 2.4, 2.5, 2.8, 2.11 (Tabla_Equivalencias de las 18 brechas de Claude), 4.9, 16.8, 16.18, 19.4 | 3, 17, 29 |
 | OE2 | Arquitectura y especificación de cada Skill; estándar abierto; steering, hooks y Powers | 2.10, 4.11, 4.16, 4.17, 7.16 a 7.18, 10.20 a 10.22, 13.13 a 13.15, 16.22 a 16.24, 19.5 | 5, 8, 11, 14, 17, 20 |
 | OE3 (análisis estático) | Análisis AST sin ejecutar el código | 4.7, 4.12 a 4.14, 19.2 | 5, 20 |
 | OE3 (recomendación) | Servicio objetivo y patrón de diseño por endpoint | 4.4, 4.5, 4.12, 4.13 | 5 |
@@ -1280,17 +1313,17 @@ Ninguna cláusula del anteproyecto queda sin tarea. "Cumple" lista las tareas qu
 | ALC-X-3 | Sin refactorización automática de la lógica de negocio | 7.3, 7.13, 10.16, 16.19, 19.2 | 8, 20 |
 | ALC-X-4 | Sin migración de datos en producción | 7.5, 7.14, 16.12, 16.20, 19.2 | 8, 17 |
 | ALC-X-5 | Los Skills generan, el desarrollador ejecuta | 2.10, 19.2 | 20 |
-| ALC-X-6 | Evaluación en entorno controlado | 25.1, 27.1 a 27.3 | 26 |
+| ALC-X-6 | Evaluación en entorno controlado | 25.1, 27.1 a 27.3, 27.5 | 26 |
 | ALC-S-1 | Acceso a una cuenta de AWS | 1.3, 25.1, 27 | 26 |
 | ALC-S-2 | Kiro compatible con Agent Skills | 6.1, 9.1, 12.1, 15.1, 18.1, 21.2 | 29 |
 | ALC-S-3 | Monolito de referencia construido de antemano | 4.15, 22.4 | 5 |
 | MET-1 | Cobertura funcional superior al 85 % | 2.2, 2.8, 7.7 a 7.9, 22.1 a 22.10 | 3, 29 |
 | MET-2 | Reducción de al menos 60 % del esfuerzo residual con la rúbrica de la Fase 1 | 2.5, 2.8, 16.8, 16.9, 16.18, 23.1 a 23.3 | 3, 17, 29 |
-| MET-3 | Desplegabilidad superior al 80 % con `sam deploy` en el primer intento | 1.3, 2.8, 25.1 a 25.8, 27.1 a 27.4 | 26, 29 |
+| MET-3 | Desplegabilidad superior al 80 % con `sam deploy` en el primer intento (T3 y, con tiempo acotado, también el Baseline, o `no aplicable` con evidencia) | 1.3, 2.8, 25.1 a 25.10, 27.1 a 27.5 | 26, 29 |
 | MET-4 | Tabular y calcular la mejora relativa; determinar los umbrales | 24.1 a 24.3, 28.1 | 29 |
 | RES-1 a RES-5 | Cinco Skills (analizador, persistencia, Strangler Fig, uploads con evaluación de estrategias, validador) | 4, 7, 10, 13, 16 | 5, 8, 11, 14, 17 |
 | RES-6 | Código abierto, instalable desde un repositorio de GitHub | 19.6, 28.3, 28.5 | 29 |
-| FAS-1 | Formalizar el experimento preliminar y producir la Matriz de Brechas | 1.4, 2.4, 2.5, 2.8 | 3 |
+| FAS-1 | Formalizar el experimento preliminar con Claude y Kiro, producir la Matriz de Brechas y establecer el baseline cuantitativo (incluida la tasa de desplegabilidad) | 1.4, 2.4, 2.5, 2.8, 2.11; tasa de desplegabilidad del Baseline: 25.9, 25.10, 27.5 | 3, 26 |
 | FAS-2 | Especificaciones funcionales de los cinco Skills | 4.17, 7.18, 10.22, 13.15, 16.24 | 20 |
 | FAS-3 | Construcción iterativa en el orden (a) a (e) con una sesión de prueba en Kiro por iteración | 4 a 18 (en orden); sesiones: 6.1, 9.1, 12.1, 15.1, 18.1 | 5, 8, 11, 14, 17, 29 |
 | FAS-4 | Experimento comparativo e Informe de Evaluación | 21 a 28 | 29 |
@@ -1339,7 +1372,7 @@ Ninguna cláusula del anteproyecto queda sin tarea. "Cumple" lista las tareas qu
 | 30 | 16.9 |
 | 31 | 16.11 |
 | 32 | 16.13* |
-| 33 | 24.1 |
+| 33 | 24.1, 25.9 (parte del intento sobre el Baseline) |
 | 34 | 22.2 (parte pura), 22.5 |
 | 35 | 23.1 |
 | 36 | 25.4* |
@@ -1365,7 +1398,7 @@ Ninguna cláusula del anteproyecto queda sin tarea. "Cumple" lista las tareas qu
 
 ### Acciones del usuario, en orden
 
-1.1 decisiones P-7 a P-14; 1.2 Docker Desktop; 1.3 SAM CLI y AWS CLI; 1.4 datos del experimento preliminar; 1.5 agenda; 6.1, 9.1, 12.1, 15.1 y 18.1 sesiones de Kiro por Skill; 3, 20 y 28.5 `git push` y CI; 21.2 sesión T3; 25.1 confirmar la autorización; 27.1 a 27.3 despliegue de MET-3 y borrado el mismo día.
+1.1 decisiones P-7 a P-14 (ya resueltas; P-16 y P-17 registradas en la actualización del 2026-12-13); 1.2 Docker Desktop; 1.3 SAM CLI y AWS CLI; 1.4 datos del experimento preliminar; 1.5 agenda; 6.1, 9.1, 12.1, 15.1 y 18.1 sesiones de Kiro por Skill; 3, 20 y 28.5 `git push` y CI; 21.2 sesión T3; 25.1 confirmar la autorización; 25.10 decidir si se instala el CLI de Serverless para el intento sobre el Baseline; 27.1 a 27.3 y 27.5 despliegue de MET-3 (T3 y, si hay plantilla, el Baseline) y borrado el mismo día; revisar las asignaciones de la Tabla_Equivalencias (2.11).
 
 ## Task Dependency Graph
 
@@ -1374,7 +1407,7 @@ Ninguna cláusula del anteproyecto queda sin tarea. "Cumple" lista las tareas qu
   "waves": [
     { "id": 0, "tasks": ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"] },
     { "id": 1, "tasks": ["2.1", "2.4", "2.6", "2.7"] },
-    { "id": 2, "tasks": ["2.2", "2.5"] },
+    { "id": 2, "tasks": ["2.2", "2.5", "2.11"] },
     { "id": 3, "tasks": ["2.3", "2.8", "2.9", "2.10"] },
     { "id": 4, "tasks": ["3"] },
     { "id": 5, "tasks": ["4.1"] },
@@ -1444,16 +1477,19 @@ Ninguna cláusula del anteproyecto queda sin tarea. "Cumple" lista las tareas qu
     { "id": 69, "tasks": ["23.3", "24.2"] },
     { "id": 70, "tasks": ["24.3"] },
     { "id": 71, "tasks": ["25.2", "25.3"] },
-    { "id": 72, "tasks": ["25.4", "25.6"] },
-    { "id": 73, "tasks": ["25.5", "25.7", "25.8"] },
-    { "id": 74, "tasks": ["26"] },
-    { "id": 75, "tasks": ["27.1"] },
-    { "id": 76, "tasks": ["27.2"] },
-    { "id": 77, "tasks": ["27.3"] },
-    { "id": 78, "tasks": ["27.4"] },
-    { "id": 79, "tasks": ["28.1", "28.2", "28.3", "28.4"] },
-    { "id": 80, "tasks": ["28.5"] },
-    { "id": 81, "tasks": ["29"] }
+    { "id": 72, "tasks": ["25.4", "25.9"] },
+    { "id": 73, "tasks": ["25.10"] },
+    { "id": 74, "tasks": ["25.6"] },
+    { "id": 75, "tasks": ["25.5", "25.7", "25.8"] },
+    { "id": 76, "tasks": ["26"] },
+    { "id": 77, "tasks": ["27.1"] },
+    { "id": 78, "tasks": ["27.2"] },
+    { "id": 79, "tasks": ["27.5"] },
+    { "id": 80, "tasks": ["27.3"] },
+    { "id": 81, "tasks": ["27.4"] },
+    { "id": 82, "tasks": ["28.1", "28.2", "28.3", "28.4"] },
+    { "id": 83, "tasks": ["28.5"] },
+    { "id": 84, "tasks": ["29"] }
   ]
 }
 ```
