@@ -1,0 +1,296 @@
+{
+  "version": "1.0.0",
+  "source": "monolith/serverless_taller/GAP_ANALYSIS.md",
+  "effort_note": "El esfuerzo está en días-persona (1 día-persona = 8 horas): GAP-04 son 2 horas (0,25) y GAP-11 son 4 horas (0,5); el '5+ días' de GAP-02 se toma como 5. Con esos valores puntuales la suma de las 14 brechas es 36,75 días-persona. El anteproyecto y la sec. 4 de GAP_ANALYSIS.md declaran un total de 37 a 40 días-persona. La diferencia respecto de ese rango (de 0,25 a 3,25 días-persona) se declara aquí y no se corrige: el rango de 37 a 40 del anteproyecto no se modifica y la suma que usa la medición es 36,75.",
+  "numbering_note": "Decisión P-7 (valor por defecto confirmado por el usuario): la numeración canónica es la de GAP_ANALYSIS.md y el catálogo se mantiene en 14 brechas. 'Connection pooling' (RDS Proxy) corresponde a GAP-07 y no a GAP-01 (routing manual). AP-session-flask no tiene brecha en el catálogo (GAP-06 es VPC y cold start de ElastiCache).",
+  "rules_note": "Las rutas de closed_when y partial_when son relativas a serverless-output/. Cada lista es una conjunción: todas sus reglas deben cumplirse, y una lista vacía nunca se cumple. Estado calculado: cerrada si se cumple closed_when; si no, parcial si se cumple partial_when; si no, sin_automatizar. El estado informado nunca supera max_status. Claves de una regla: template (ruta de una plantilla), resource_type, property (texto dentro del bloque del recurso, o en toda función Lambda si no hay resource_type), parameter (parámetro de la plantilla), file (ruta o patrón glob), contains (texto dentro del archivo), per (lambda_function, module, endpoint o direct_endpoint: se exige al menos un elemento por cada uno) y at_least (mínimo de elementos, 1 por defecto). Donde max_status es menor que cerrada, closed_when describe el artefacto completo que genera el Skill y max_status fija el tope. Son hipótesis de diseño que la tarea del GapTracker confirma o corrige contra la salida real.",
+  "classification_notes": {
+    "GAP-05": "GAP_ANALYSIS.md la categoriza como Operacional, pero el anteproyecto (sec. 1.1) ubica los scripts de migración de esquema en la capa de persistencia. Se clasifica en persistencia. Clasificación dudosa.",
+    "GAP-06": "GAP_ANALYSIS.md la lista en 5.1 (falta de información de contexto: IDs de VPC y subredes) y en 5.2 (decisión de arquitectura: cold start frente a costo de ElastiCache Serverless). Se asigna una sola causa raíz, falta_contexto_entorno, porque es la primera que cita la fuente en el análisis de la propia brecha. Clasificación dudosa.",
+    "GAP-08": "Seguridad del API (CORS, WAF, límites de uso, Lambda Authorizer). Se asigna a la capa de autenticación por el Lambda Authorizer, que es el artefacto del Skill 03. Clasificación dudosa.",
+    "GAP-12": "La creación, la separación por ambiente y la rotación de parámetros y secretos son un proceso de operación. Se clasifica en operación. Clasificación dudosa."
+  },
+  "gaps": [
+    {
+      "id": "GAP-01",
+      "title": "Routing manual con if/elif",
+      "layer": "otra",
+      "layer_justification": "Enrutamiento de las peticiones dentro del código de los handlers (capa de aplicación y de API); no es persistencia, autenticación, observabilidad ni operación.",
+      "root_cause": "decision_arquitectura_tradeoffs",
+      "severity": "alta",
+      "effort_person_days": 2,
+      "owner_skill": "skill-03-strangler",
+      "max_status": "parcial",
+      "closed_when": [
+        { "template": "strangler/template-api-gateway.yaml", "resource_type": "AWS::ApiGateway::Method", "per": "endpoint" }
+      ],
+      "partial_when": [
+        { "template": "strangler/template-api-gateway.yaml", "resource_type": "AWS::ApiGateway::Method", "at_least": 1 }
+      ],
+      "verifying_tests": ["skills/skill-03-strangler/scripts/tests/test_s03_phases.py"]
+    },
+    {
+      "id": "GAP-02",
+      "title": "Upload de archivos — cambio de contrato API",
+      "layer": "otra",
+      "layer_justification": "Contrato de la API de carga de archivos (de multipart/form-data a URL prefirmada en dos pasos); afecta a los clientes y a la coexistencia con el monolito, no a persistencia, autenticación, observabilidad ni operación.",
+      "root_cause": "cambio_contrato_externo",
+      "severity": "critica",
+      "effort_person_days": 5,
+      "owner_skill": "skill-04-uploads",
+      "max_status": "parcial",
+      "closed_when": [
+        { "template": "uploads/template-s3.yaml", "resource_type": "AWS::S3::Bucket" },
+        { "template": "uploads/template-presigned-lambda.yaml", "resource_type": "AWS::Serverless::Function" },
+        { "file": "uploads/MIGRATION_GUIDE.md" },
+        { "file": "uploads/STORAGE_STRATEGY_EVALUATION.md" }
+      ],
+      "partial_when": [
+        { "template": "uploads/template-s3.yaml", "resource_type": "AWS::S3::Bucket" },
+        { "template": "uploads/template-presigned-lambda.yaml", "resource_type": "AWS::Serverless::Function" }
+      ],
+      "verifying_tests": [
+        "skills/skill-04-uploads/scripts/tests/test_s04_templates.py",
+        "skills/skill-04-uploads/scripts/tests/test_s04_presigned_handler.py",
+        "skills/skill-04-uploads/scripts/tests/test_s04_strategy_evaluation.py"
+      ]
+    },
+    {
+      "id": "GAP-03",
+      "title": "Revocación de tokens — seguridad fail-open",
+      "layer": "autenticacion",
+      "root_cause": "decision_arquitectura_tradeoffs",
+      "severity": "alta",
+      "effort_person_days": 1,
+      "owner_skill": "skill-03-strangler",
+      "max_status": "parcial",
+      "closed_when": [
+        { "template": "strangler/template-authorizer.yaml", "resource_type": "AWS::DynamoDB::Table", "property": "TimeToLiveSpecification" },
+        { "template": "strangler/template-authorizer.yaml", "resource_type": "AWS::Serverless::Function" },
+        { "template": "strangler/template-authorizer.yaml", "parameter": "RevocationFailMode" }
+      ],
+      "partial_when": [
+        { "template": "strangler/template-authorizer.yaml", "resource_type": "AWS::DynamoDB::Table" }
+      ],
+      "verifying_tests": [
+        "skills/skill-03-strangler/scripts/tests/test_s03_authorizer_handler.py",
+        "skills/skill-03-strangler/scripts/tests/test_s03_templates.py"
+      ]
+    },
+    {
+      "id": "GAP-04",
+      "title": "SQL strftime SQLite → PostgreSQL",
+      "layer": "persistencia",
+      "root_cause": "falta_contexto_entorno",
+      "severity": "alta",
+      "effort_person_days": 0.25,
+      "owner_skill": "skill-02-persistence",
+      "max_status": "parcial",
+      "closed_when": [
+        { "file": "persistence/sql-portability-report.json" }
+      ],
+      "partial_when": [],
+      "verifying_tests": [
+        "skills/skill-02-persistence/scripts/tests/test_s02_models.py",
+        "skills/skill-02-persistence/scripts/tests/test_s02_postgres.py"
+      ]
+    },
+    {
+      "id": "GAP-05",
+      "title": "Migraciones de base de datos",
+      "layer": "persistencia",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "severity": "critica",
+      "effort_person_days": 5,
+      "owner_skill": "skill-02-persistence",
+      "max_status": "cerrada",
+      "closed_when": [
+        { "file": "persistence/alembic/alembic.ini" },
+        { "file": "persistence/alembic/env.py" },
+        { "file": "persistence/alembic/versions/0001_initial.py" }
+      ],
+      "partial_when": [
+        { "file": "persistence/alembic/env.py" }
+      ],
+      "verifying_tests": [
+        "skills/skill-02-persistence/scripts/tests/test_s02_alembic.py",
+        "skills/skill-02-persistence/scripts/tests/test_s02_postgres.py"
+      ]
+    },
+    {
+      "id": "GAP-06",
+      "title": "VPC y cold start ElastiCache",
+      "layer": "persistencia",
+      "root_cause": "falta_contexto_entorno",
+      "severity": "media",
+      "effort_person_days": 2,
+      "owner_skill": "skill-02-persistence",
+      "max_status": "parcial",
+      "closed_when": [
+        { "template": "persistence/template-vpc.yaml", "resource_type": "AWS::EC2::VPC" },
+        { "template": "persistence/template-vpc.yaml", "resource_type": "AWS::EC2::Subnet", "at_least": 2 },
+        { "template": "persistence/template-vpc.yaml", "resource_type": "AWS::EC2::SecurityGroup" }
+      ],
+      "partial_when": [
+        { "template": "persistence/template-vpc.yaml", "resource_type": "AWS::EC2::VPC" }
+      ],
+      "verifying_tests": ["skills/skill-02-persistence/scripts/tests/test_s02_templates.py"]
+    },
+    {
+      "id": "GAP-07",
+      "title": "Infraestructura stateful (RDS, Redis)",
+      "layer": "persistencia",
+      "root_cause": "falta_contexto_entorno",
+      "severity": "critica",
+      "effort_person_days": 5,
+      "owner_skill": "skill-02-persistence",
+      "max_status": "parcial",
+      "closed_when": [
+        { "template": "persistence/template-rds.yaml", "resource_type": "AWS::RDS::DBCluster" },
+        { "template": "persistence/template-rds.yaml", "resource_type": "AWS::RDS::DBProxy" }
+      ],
+      "partial_when": [
+        { "template": "persistence/template-rds.yaml", "resource_type": "AWS::RDS::DBCluster" },
+        { "template": "persistence/template-rds.yaml", "resource_type": "AWS::RDS::DBProxy" }
+      ],
+      "verifying_tests": ["skills/skill-02-persistence/scripts/tests/test_s02_templates.py"]
+    },
+    {
+      "id": "GAP-08",
+      "title": "CORS y seguridad API Gateway",
+      "layer": "autenticacion",
+      "root_cause": "falta_contexto_entorno",
+      "severity": "media",
+      "effort_person_days": 2,
+      "owner_skill": "skill-03-strangler",
+      "max_status": "parcial",
+      "closed_when": [
+        { "template": "strangler/template-authorizer.yaml", "resource_type": "AWS::Serverless::Function" },
+        { "template": "strangler/template-api-gateway.yaml", "resource_type": "AWS::ApiGateway::Authorizer" },
+        { "template": "uploads/template-s3.yaml", "parameter": "AllowedOrigins" },
+        { "template": "uploads/template-presigned-lambda.yaml", "parameter": "AllowedOrigin" }
+      ],
+      "partial_when": [
+        { "template": "strangler/template-api-gateway.yaml", "resource_type": "AWS::ApiGateway::Authorizer" }
+      ],
+      "verifying_tests": [
+        "skills/skill-03-strangler/scripts/tests/test_s03_templates.py",
+        "skills/skill-04-uploads/scripts/tests/test_s04_templates.py"
+      ]
+    },
+    {
+      "id": "GAP-09",
+      "title": "Observabilidad y monitoreo",
+      "layer": "observabilidad",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "severity": "media",
+      "effort_person_days": 4,
+      "owner_skill": "skill-05-validator",
+      "max_status": "cerrada",
+      "closed_when": [
+        { "template": "observability/template-observability.yaml", "resource_type": "AWS::CloudWatch::Alarm", "per": "lambda_function" },
+        { "template": "observability/template-observability.yaml", "resource_type": "AWS::CloudWatch::Dashboard", "per": "module" },
+        { "template": "observability/template-observability.yaml", "resource_type": "AWS::Logs::MetricFilter", "per": "lambda_function" },
+        { "property": "Tracing: Active", "per": "lambda_function" }
+      ],
+      "partial_when": [
+        { "template": "observability/template-observability.yaml", "resource_type": "AWS::CloudWatch::Alarm", "at_least": 1 }
+      ],
+      "verifying_tests": ["skills/skill-05-validator/scripts/tests/test_s05_observability.py"]
+    },
+    {
+      "id": "GAP-10",
+      "title": "Suite de tests serverless",
+      "layer": "operacion",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "severity": "alta",
+      "effort_person_days": 4,
+      "owner_skill": "skill-05-validator",
+      "max_status": "cerrada",
+      "closed_when": [
+        { "file": "operations/events/*.json", "per": "direct_endpoint" },
+        { "file": "operations/tests/test_handlers_*.py", "per": "module" },
+        { "file": "operations/tests/test_*authorizer*.py" },
+        { "file": "operations/tests/test_*presigned*.py" }
+      ],
+      "partial_when": [
+        { "file": "operations/tests/test_handlers_*.py" }
+      ],
+      "verifying_tests": ["skills/skill-05-validator/scripts/tests/test_s05_operations.py"]
+    },
+    {
+      "id": "GAP-11",
+      "title": "Seed de datos",
+      "layer": "operacion",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "severity": "baja",
+      "effort_person_days": 0.5,
+      "owner_skill": "skill-05-validator",
+      "max_status": "cerrada",
+      "closed_when": [
+        { "file": "operations/seed_dev_data.py" }
+      ],
+      "partial_when": [],
+      "verifying_tests": ["skills/skill-05-validator/scripts/tests/test_s05_operations.py"]
+    },
+    {
+      "id": "GAP-12",
+      "title": "Gestión de secretos",
+      "layer": "operacion",
+      "root_cause": "falta_contexto_entorno",
+      "severity": "alta",
+      "effort_person_days": 1,
+      "owner_skill": "skill-02-persistence",
+      "max_status": "parcial",
+      "closed_when": [
+        { "template": "persistence/template-ssm.yaml", "resource_type": "AWS::SSM::Parameter", "at_least": 4 },
+        { "template": "persistence/template-rds.yaml", "resource_type": "AWS::SecretsManager::Secret" }
+      ],
+      "partial_when": [
+        { "template": "persistence/template-ssm.yaml", "resource_type": "AWS::SSM::Parameter", "at_least": 1 }
+      ],
+      "verifying_tests": ["skills/skill-02-persistence/scripts/tests/test_s02_templates.py"]
+    },
+    {
+      "id": "GAP-13",
+      "title": "Desarrollo local (serverless-offline)",
+      "layer": "operacion",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "severity": "alta",
+      "effort_person_days": 2,
+      "owner_skill": "skill-05-validator",
+      "max_status": "cerrada",
+      "closed_when": [
+        { "file": "operations/env.json" },
+        { "file": "operations/LOCAL_DEV.md", "contains": "sam local start-api" }
+      ],
+      "partial_when": [
+        { "file": "operations/env.json" }
+      ],
+      "verifying_tests": ["skills/skill-05-validator/scripts/tests/test_s05_operations.py"]
+    },
+    {
+      "id": "GAP-14",
+      "title": "Idempotencia y reintentos",
+      "layer": "otra",
+      "layer_justification": "Semántica de reintentos e idempotencia de las operaciones de escritura de la aplicación; no es persistencia, autenticación, observabilidad ni operación.",
+      "root_cause": "decision_arquitectura_tradeoffs",
+      "severity": "media",
+      "effort_person_days": 3,
+      "owner_skill": "ninguno",
+      "max_status": "parcial",
+      "closed_when": [],
+      "partial_when": [],
+      "verifying_tests": []
+    }
+  ],
+  "anti_pattern_links": {
+    "AP-local-filesystem": ["GAP-02"],
+    "AP-strftime-sqlite": ["GAP-04"],
+    "AP-token-blacklist": ["GAP-03"],
+    "AP-order-num-ts": ["GAP-14"],
+    "AP-session-flask": [],
+    "AP-cross-blueprint": [],
+    "AP-in-memory-singleton": []
+  }
+}

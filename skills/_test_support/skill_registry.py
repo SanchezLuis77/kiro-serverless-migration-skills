@@ -1,0 +1,208 @@
+"""
+skill_registry.py: registro de los Skills sometidos a las pruebas transversales y ayudantes
+para ejecutarlos (T1 a T6 de design.md; R24.3 a R24.5, R25.2, R25.5, R27.1, R28, R29).
+
+Cada bloque de Skill añade su entrada en su tarea "Registrar el Skill" (rojo transversal) y la
+agrega a `GATED_SKILLS`. Desde ese momento, las pruebas `test_independence.py`,
+`test_determinism.py`, `test_docs_match_outputs.py`, `test_generated_output_policy.py`,
+`test_reference_templates.py`, `test_no_network_no_aws.py`, `test_spec_per_skill.py` y
+`test_no_stale_xfail.py` se ejecutan sobre ese Skill y su puerta de salida exige que pasen.
+
+Ejemplo de entrada (la del Skill 02 cuando se registre):
+
+    SKILL_02 = SkillEntry(
+        folder="skill-02-persistence",
+        script="generate_persistence.py",
+        args=("--manifest", "{manifest}", "--monolith", "{monolith}", "--output", "{out}"),
+        templates=("template-vpc.reference.yaml", "template-rds.reference.yaml"),
+    )
+    GATED_SKILLS = [SKILL_02]
+
+Campos de `SkillEntry`:
+  folder       carpeta del Skill dentro de `skills/` (por ejemplo `skill-02-persistence`).
+  script       script de entrada dentro de `<folder>/scripts/`.
+  args         argumentos estándar del script. Cada elemento admite estos marcadores:
+                 {manifest}  manifiesto de prueba versionado (`manifest`, ruta desde la raíz del repositorio)
+                 {monolith}  monolito de referencia (`monolith`, ruta desde la raíz del repositorio)
+                 {out}       directorio de salida, nuevo, dentro de un directorio temporal
+                 {work}      directorio temporal de la ejecución (contiene a `{out}`)
+               Deben fijar toda opción que, por defecto, dependa del azar o del reloj, para que
+               dos ejecuciones usen exactamente las mismas opciones (R27.1).
+  templates    archivos que `<folder>/templates/` debe contener (Plantillas_Referencia y esquemas).
+               Una Plantilla_Referencia de IaC se llama `<tipo>.reference.yaml` y cubre a toda
+               plantilla generada cuyo nombre sea `<tipo>.yaml` o `<tipo>-<variante>.yaml`
+               (por ejemplo `template-api-phase.reference.yaml` cubre
+               `phases/template-api-phase-1.yaml`).
+  spec_folder  carpeta de la especificación en `.kiro/specs/`; por defecto, igual a `folder`.
+  manifest     manifiesto versionado que alimenta al Skill (por defecto el del Monolito_Referencia).
+  monolith     directorio del monolito de referencia.
+
+El script se ejecuta como subproceso con el directorio temporal como directorio de trabajo, sin
+`PYTHONIOENCODING`, `PYTHONUTF8` ni `PYTHONPATH` (R26.1). Lo que el Skill crea es todo lo que
+queda bajo `{out}`.
+
+Con `GATED_SKILLS` vacía, `gated_params()` entrega un único valor `None` y cada prueba debe
+terminar sin comprobar nada: así la lista vacía no añade omisiones ni cambia la línea base.
+"""
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Mapping, Optional, Tuple
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+SKILLS_DIR = REPO / "skills"
+SPECS_DIR = REPO / ".kiro" / "specs"
+
+DEFAULT_MANIFEST = "monolith/migration-manifest.json"
+DEFAULT_MONOLITH = "monolith"
+
+#: Identificador de la única prueba que se genera mientras no hay Skills registrados.
+NO_SKILLS_ID = "sin-skills-registrados"
+
+#: Variables de entorno que los Skills no deben necesitar (R26.1).
+_ENV_NOT_TO_INHERIT = ("PYTHONIOENCODING", "PYTHONUTF8", "PYTHONPATH")
+
+
+@dataclass(frozen=True)
+class SkillEntry:
+    """Un Skill con puerta de salida: dónde está y cómo se ejecuta de forma estándar."""
+    folder: str
+    script: str
+    args: Tuple[str, ...]
+    templates: Tuple[str, ...] = ()
+    spec_folder: str = ""
+    manifest: str = DEFAULT_MANIFEST
+    monolith: str = DEFAULT_MONOLITH
+
+    @property
+    def skill_dir(self) -> Path:
+        return SKILLS_DIR / self.folder
+
+    @property
+    def scripts_dir(self) -> Path:
+        return self.skill_dir / "scripts"
+
+    @property
+    def script_path(self) -> Path:
+        return self.scripts_dir / self.script
+
+    @property
+    def templates_dir(self) -> Path:
+        return self.skill_dir / "templates"
+
+    @property
+    def spec_dir(self) -> Path:
+        return SPECS_DIR / (self.spec_folder or self.folder)
+
+    def command_args(self, work: Path, out: Path) -> List[str]:
+        """Argumentos estándar con los marcadores resueltos."""
+        values = {
+            "manifest": str(REPO / self.manifest),
+            "monolith": str(REPO / self.monolith),
+            "out": str(out),
+            "work": str(work),
+        }
+        return [str(arg).format(**values) for arg in self.args]
+
+
+#: Skills que ya tienen puerta de salida. Se llena en la tarea "Registrar el Skill" de cada bloque.
+GATED_SKILLS: List[SkillEntry] = []
+
+
+def gated_params() -> list:
+    """
+    Valores para `@pytest.mark.parametrize("entry", gated_params())`: una entrada por Skill
+    registrado, con el nombre de su carpeta como identificador (`-k "skill-02"` la selecciona), o un
+    único `None` mientras no haya ninguno. Con `None`, la prueba termina sin comprobar nada.
+    """
+    if not GATED_SKILLS:
+        return [pytest.param(None, id=NO_SKILLS_ID)]
+    return [pytest.param(entry, id=entry.folder) for entry in GATED_SKILLS]
+
+
+# ---------------------------------------------------------------------------
+# Ejecución de un Skill
+# ---------------------------------------------------------------------------
+
+def child_env(extra: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+    """Entorno del subproceso: el actual sin las variables de codificación ni PYTHONPATH, más `extra`."""
+    env = {key: value for key, value in os.environ.items() if key not in _ENV_NOT_TO_INHERIT}
+    env.update(extra or {})
+    return env
+
+
+def created_files(out: Path) -> List[str]:
+    """Rutas relativas (con `/`) de todos los archivos que hay bajo `out`, ordenadas."""
+    out = Path(out)
+    if not out.is_dir():
+        return []
+    return sorted(path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file())
+
+
+def snapshot(out: Path) -> Dict[str, bytes]:
+    """Contenido de todos los archivos bajo `out`, por ruta relativa."""
+    out = Path(out)
+    return {rel: (out / rel).read_bytes() for rel in created_files(out)}
+
+
+@dataclass(frozen=True)
+class SkillRun:
+    """Resultado de ejecutar el script de un Skill con sus argumentos estándar."""
+    entry: SkillEntry
+    work: Path
+    out: Path
+    command: Tuple[str, ...]
+    returncode: int
+    stdout: str
+    stderr: str
+
+    @property
+    def files(self) -> List[str]:
+        return created_files(self.out)
+
+    def path(self, relative: str) -> Path:
+        return self.out / relative
+
+    def read(self, relative: str) -> str:
+        """Texto de un archivo generado (UTF-8, con o sin BOM)."""
+        return self.path(relative).read_text(encoding="utf-8-sig")
+
+    def output_tail(self, size: int = 800) -> str:
+        return f"stdout: ...{self.stdout[-size:]}\nstderr: ...{self.stderr[-size:]}"
+
+    def require_success(self) -> "SkillRun":
+        """Falla con la salida del script si no terminó con código 0 o si no creó ningún archivo."""
+        assert self.returncode == 0, (
+            f"{self.entry.folder} terminó con código {self.returncode}: "
+            f"{' '.join(self.command)}\n{self.output_tail()}")
+        assert self.files, f"{self.entry.folder} terminó bien pero no creó ningún archivo bajo {self.out}"
+        return self
+
+
+def run_skill(entry: SkillEntry, work: Path, *, launcher: Optional[Path] = None,
+              env: Optional[Mapping[str, str]] = None, timeout: int = 300) -> SkillRun:
+    """
+    Ejecuta el script del Skill con sus argumentos estándar.
+
+    La salida queda en `<work>/out` y el directorio de trabajo del subproceso es `work`, de modo
+    que cualquier ruta por defecto que el script escriba no toca el repositorio. Con `launcher`,
+    el script se ejecuta a través de ese programa (`python launcher.py <script> <args...>`).
+    """
+    work = Path(work)
+    work.mkdir(parents=True, exist_ok=True)
+    out = work / "out"
+    assert entry.script_path.is_file(), f"El script de entrada no existe: {entry.script_path}"
+
+    argv = [sys.executable]
+    if launcher is not None:
+        argv.append(str(launcher))
+    argv.append(str(entry.script_path))
+    argv.extend(entry.command_args(work, out))
+
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          cwd=str(work), env=child_env(env), timeout=timeout)
+    return SkillRun(entry, work, out, tuple(argv), proc.returncode, proc.stdout, proc.stderr)

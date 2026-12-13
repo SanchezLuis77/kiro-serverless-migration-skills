@@ -1,0 +1,107 @@
+# Reproducir la evaluación (MET-1, MET-2 y MET-3)
+
+Este documento dice qué debe estar listo antes de medir y reserva una sección para los comandos exactos de cada métrica. Las precondiciones valen para las tres métricas. Los comandos de cada métrica se escriben cuando existe su medidor, así que hoy esas secciones están vacías (ver "Comandos exactos de cada métrica").
+
+Cláusula del anteproyecto: OE4 (evaluación reproducible) y sec. 1.2 (resultados reproducibles). Requisitos del spec `skills-anteproyecto-compliance`: R20.19, R22.3 y R27.2.
+
+Todos los comandos se ejecutan desde la raíz del repositorio clonado, en PowerShell 5 (Windows).
+
+## Estado de referencia (2026-12-13)
+
+Versiones con las que se comprobaron estos pasos. Si usas otras, anótalas junto al resultado de la medición.
+
+| Herramienta | Versión de referencia | Comprobación |
+|-------------|-----------------------|--------------|
+| Python | 3.11.9 | `python --version` |
+| Docker (CLI) | 29.1.3 | `docker --version` |
+| SAM CLI | 1.175.0 | `sam --version` |
+| AWS CLI | 2.43.7 (versión 2) | `aws --version` |
+
+## Precondiciones comunes
+
+### 1. Python 3.11 y dependencias de desarrollo
+
+```powershell
+python --version
+python -m pip install -r requirements-dev.txt
+```
+
+`python --version` debe mostrar 3.11. `requirements-dev.txt` instala `pytest`, `hypothesis`, `cfn-lint`, `SQLAlchemy`, `psycopg2-binary` y las demás bibliotecas que usan las pruebas. Los scripts de los Skills no necesitan nada de eso: usan solo la biblioteca estándar.
+
+### 2. PowerShell 5: borrar las variables de codificación
+
+```powershell
+Remove-Item Env:PYTHONIOENCODING,Env:PYTHONUTF8 -ErrorAction SilentlyContinue
+```
+
+Ejecútalo en cada ventana nueva de PowerShell antes de lanzar `pytest` o cualquier script de medición. La suite debe correr sin definir `PYTHONIOENCODING`, `PYTHONUTF8` ni `JWT_SECRET_KEY` (R26.1); si tienes definida `JWT_SECRET_KEY`, bórrala también.
+
+### 3. Docker Desktop (precondición de MET-1, R20.19, y de MET-3, R22.3)
+
+Precondición: iniciar Docker Desktop y comprobar `docker ps` sin error.
+
+```powershell
+docker ps
+docker version --format "{{.Server.Version}}"
+```
+
+Tener instalado el CLI de Docker no basta. El CLI 29.1.3 estaba instalado en el equipo de desarrollo, pero el motor no estaba corriendo el 2026-12-03 ni el 2026-12-11, y `docker ps` fallaba con este mensaje:
+
+```text
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine
+```
+
+Si `docker ps` falla de ese modo, abre Docker Desktop, espera a que indique que el motor está en ejecución y repite `docker ps`.
+
+Qué pasa si no se cumple:
+
+- Las pruebas marcadas `postgres` se omiten con un motivo que nombra la causa y la acción, y el resumen de `pytest` cuenta cuántas se omitieron.
+- MET-1 se informa como "no medido". No se estima.
+- Con `CI_REQUIRE_POSTGRES=1`, la falta de PostgreSQL es un fallo y no una omisión.
+
+Las pruebas con PostgreSQL usan la imagen fijada `postgres:15.4` (constante `POSTGRES_IMAGE` en `skills/_test_support/postgres.py`). La primera ejecución la descarga y tarda más.
+
+### 4. SAM CLI (precondición de MET-3, R22.3)
+
+Instala SAM CLI con el instalador oficial de AWS para Windows y comprueba la versión:
+
+```powershell
+sam --version
+```
+
+El instalador deja el ejecutable en `C:\Program Files\Amazon\AWSSAMCLI\bin\`. Si `sam` no aparece en el `PATH` tras instalarlo, Kiro sigue usando el `PATH` con el que arrancó:
+
+1. Cierra Kiro por completo, no solo la ventana.
+2. Confirma que no queden procesos: `Get-Process Kiro -ErrorAction SilentlyContinue` no debe listar nada.
+3. Vuelve a abrir Kiro y repite `sam --version`.
+
+Sin SAM CLI, `sam validate --lint` queda "no ejecutado" y MET-3 no puede medirse.
+
+### 5. AWS CLI v2 y cuenta activa (precondición de MET-3, R22.3)
+
+```powershell
+aws --version
+aws sts get-caller-identity
+aws configure list
+```
+
+- `aws --version` debe empezar por `aws-cli/2`.
+- El campo `Account` de `aws sts get-caller-identity` debe ser la cuenta registrada en `experiment/DEPLOY_AUTHORIZATION.md`, y la región efectiva que muestra `aws configure list` debe ser `us-east-1`, la que ese documento registra. Si difieren, no sigas: el Medidor termina sin crear ningún recurso (R22.5).
+- `experiment/DEPLOY_AUTHORIZATION.md` se crea en la tarea 25.1. Mientras no exista una autorización vigente, MET-3 se informa como "no medida" y no se crea ni se modifica nada en AWS (R22.2).
+- Este documento no registra el identificador de la cuenta ni el nombre del usuario IAM. No copies la salida de `aws sts get-caller-identity` a archivos del repositorio: el campo `Arn` incluye el nombre del usuario IAM.
+
+## Comandos exactos de cada métrica
+
+Cada sección está vacía a propósito. Se completa en la tarea indicada, con comandos ejecutables desde un clon limpio (R27.2).
+
+### MET-1: cobertura funcional
+
+_Vacío: lo completa la tarea 22.10 (comandos de la tarea 22.9, precondición de Docker Desktop y `docker ps`, e imagen fijada)._
+
+### MET-2: esfuerzo residual
+
+_Vacío: lo completa la tarea 23.3 (comandos de la medición de MET-2 sobre T3)._
+
+### MET-3: desplegabilidad con `sam deploy`
+
+_Vacío: lo completa la tarea 25.7 (comandos de `measure_deployability.py`, cuenta, permisos IAM, región, costo y limpieza)._

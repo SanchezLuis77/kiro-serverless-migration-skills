@@ -1,0 +1,218 @@
+{
+  "version": "1.0.0",
+  "source": {
+    "report": "Informe 'Gap Analysis' de Claude (versión en Word), fechado 2026-04-16, conservado fuera del repositorio",
+    "model": "Claude Sonnet 4.6 (dato declarado por el usuario, sin confirmación en archivo; el informe solo dice 'Claude (Anthropic)')",
+    "scope": "Inventario detallado de 18 brechas de la versión en Word; el informe en Markdown de la misma fecha enumera 22 y no se cubre aquí",
+    "numbering_note": "El informe en Word, el informe en Markdown y la Matriz_Brechas de Kiro usan GAP-NN con significados distintos; las brechas de Claude se identifican CL-01 a CL-18"
+  },
+  "target_matrix": "docs/MATRIZ_BRECHAS.json",
+  "effort_note": "El esfuerzo del Informe_Claude está en horas y el de la Rúbrica de Kiro en días-persona: no se suman ni se comparan. La Rúbrica de MET-2 sigue siendo solo la de GAP_ANALYSIS.md (36,75 días-persona).",
+  "equivalences": [
+    {
+      "id": "CL-01",
+      "claude_severity": "critica",
+      "description": "Base de datos NO generada: sin RDS/Aurora, VPC, Subnets, Security Groups, RDS Proxy ni Secrets Manager",
+      "claude_effort_hours": "4-8h",
+      "maps_to": "GAP-07",
+      "layer": "persistencia",
+      "root_cause": "falta_contexto_entorno",
+      "justification": "Ambas describen la base de datos (RDS/Aurora) que no se generó. CL-01 enumera además VPC, subredes, grupos de seguridad y Secrets Manager, que GAP_ANALYSIS.md trata en GAP-06 y GAP-12; se asigna GAP-07 porque la descripción de CL-01 empieza por la base de datos.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-02",
+      "claude_severity": "critica",
+      "description": "24 de 29 funciones Lambda sin código: solo se generaron 4 handlers de ejemplo",
+      "claude_effort_hours": "8-12h",
+      "maps_to": "sin_equivalente",
+      "layer": "otra",
+      "layer_justification": "Código de los handlers de la aplicación; no es una de las cuatro capas del OG.",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "justification": "En GAP_ANALYSIS.md (sec. 2.1 y 2.5) Kiro entregó los cinco handlers con la lógica de negocio completa, y ninguna de las 14 brechas describe handlers sin código. Causa raíz: el código de los handlers es lógica de negocio y no código de infraestructura y operaciones; se usa ausencia_codigo_infraestructura_operaciones por ser la más cercana de las cuatro causas de PLA, y el encaje es parcial (clasificación a revisar).",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-03",
+      "claude_severity": "critica",
+      "description": "Upload de archivos NO funcional: falta config de API Gateway para binary media types y parsing multipart",
+      "claude_effort_hours": "2-4h",
+      "maps_to": "GAP-02",
+      "layer": "otra",
+      "layer_justification": "Contrato de la API de carga de archivos (de multipart/form-data a URL prefirmada en dos pasos); afecta a los clientes y a la coexistencia con el monolito, no a persistencia, autenticación, observabilidad ni operación.",
+      "root_cause": "cambio_contrato_externo",
+      "justification": "Ambas tratan la carga multipart del adjunto, que no funciona tal cual con API Gateway y Lambda. Para la carga de archivos el Informe_Claude recomienda un template de S3 con el patrón de URL prefirmada, que es la solución que describe GAP-02. Claude lo presenta como configuración faltante y Kiro como cambio de contrato: la Capa y la causa raíz heredadas son las de Kiro. Coincidencia matizada, a revisar.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-04",
+      "claude_severity": "critica",
+      "description": "SSM Parameters / Secrets no creados: DATABASE_URL y JWT_SECRET deben existir antes del deploy",
+      "claude_effort_hours": "30 min",
+      "maps_to": "GAP-12",
+      "layer": "operacion",
+      "root_cause": "falta_contexto_entorno",
+      "justification": "Ambas señalan que los parámetros o secretos de SSM (DATABASE_URL, y JWT_SECRET en CL-04) no se crean y deben existir antes del primer despliegue.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-05",
+      "claude_severity": "alta",
+      "description": "Tokens JWT incompatibles entre monolito y Lambda durante coexistencia Strangler Fig",
+      "claude_effort_hours": "2-4h",
+      "maps_to": "sin_equivalente",
+      "layer": "autenticacion",
+      "root_cause": "cambio_contrato_externo",
+      "justification": "GAP_ANALYSIS.md (sec. 2.2) declara que Kiro migró el JWT a PyJWT, y ninguna de las 14 brechas trata la compatibilidad de los tokens entre el monolito y Lambda durante la coexistencia; GAP-03 trata la revocación. Causa raíz: el token que emite un backend deja de valer en el otro.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-06",
+      "claude_severity": "alta",
+      "description": "Token blacklist (logout) no implementada: Lambda no tiene estado persistente entre invocaciones",
+      "claude_effort_hours": "2-3h",
+      "maps_to": "GAP-03",
+      "layer": "autenticacion",
+      "root_cause": "decision_arquitectura_tradeoffs",
+      "justification": "Ambas tratan la revocación de tokens al cerrar sesión, que el monolito resolvía con un conjunto en memoria. Kiro la implementó con DynamoDB y deja la brecha en el modo de falla (fail-open) y en la tabla previa; Claude la reporta como no implementada.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-07",
+      "claude_severity": "alta",
+      "description": "Cache en memoria no reemplazado: cache_service singleton usado en 15+ lugares",
+      "claude_effort_hours": "3-5h",
+      "maps_to": "sin_equivalente",
+      "layer": "otra",
+      "layer_justification": "Caché en memoria, estado de la aplicación que las cuatro capas del OG no nombran.",
+      "root_cause": "decision_arquitectura_tradeoffs",
+      "justification": "GAP_ANALYSIS.md (sec. 2.3) declara que Kiro reemplazó la caché por un wrapper de Redis con la misma interfaz; lo que le falta es la infraestructura (GAP-06 y GAP-07), que es otro hecho, y la Matriz_Brechas deja AP-in-memory-singleton sin brecha en anti_pattern_links. La coincidencia no es clara. Causa raíz: elegir entre ElastiCache y DynamoDB es una decisión con tradeoffs.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-08",
+      "claude_severity": "alta",
+      "description": "Notificaciones parciales: SNS Topic sin suscriptores, sin integración SES",
+      "claude_effort_hours": "2-3h",
+      "maps_to": "sin_equivalente",
+      "layer": "otra",
+      "layer_justification": "Notificaciones al cliente (SNS y SES); no es persistencia, autenticación, observabilidad ni operación.",
+      "root_cause": "falta_contexto_entorno",
+      "justification": "Kiro reemplazó las notificaciones por llamadas a SES (GAP_ANALYSIS.md, sec. 2.4) y solo anota en la sec. 6 que SES requiere configuración manual, sin brecha propia entre las 14. Causa raíz: los suscriptores y el remitente son datos de la cuenta que el código no contiene.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-09",
+      "claude_severity": "alta",
+      "description": "SQL no portable: func.strftime() de SQLite no existe en PostgreSQL",
+      "claude_effort_hours": "1-2h",
+      "maps_to": "GAP-04",
+      "layer": "persistencia",
+      "root_cause": "falta_contexto_entorno",
+      "justification": "Misma brecha: func.strftime() de SQLite no existe en PostgreSQL.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-10",
+      "claude_severity": "alta",
+      "description": "Validación Marshmallow no reimplementada: Lambdas usan validación manual básica",
+      "claude_effort_hours": "3-4h",
+      "maps_to": "sin_equivalente",
+      "layer": "otra",
+      "layer_justification": "Validación de entrada de la aplicación; no es persistencia, autenticación, observabilidad ni operación.",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "justification": "Kiro copió los esquemas Marshmallow sin cambios (GAP_ANALYSIS.md, sec. 2.1 y 6), así que ninguna de las 14 brechas describe la validación como faltante. Causa raíz: como en CL-02, es código de la aplicación y no de infraestructura y operaciones; se usa ausencia_codigo_infraestructura_operaciones por ser la más cercana de las cuatro causas de PLA, y el encaje es parcial (clasificación a revisar).",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-11",
+      "claude_severity": "media",
+      "description": "Tests unitarios y de integración: 0 generados, tests del monolito no reutilizables",
+      "claude_effort_hours": "4-6h",
+      "maps_to": "GAP-10",
+      "layer": "operacion",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "justification": "Misma brecha: no se generó ninguna prueba para la versión serverless.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-12",
+      "claude_severity": "media",
+      "description": "Script de migración de BD (SQLite → PostgreSQL) no generado",
+      "claude_effort_hours": "3-4h",
+      "maps_to": "GAP-05",
+      "layer": "persistencia",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "justification": "Ambas tratan el script de migración de base de datos que no se generó. El inventario de Claude lo describe como SQLite a PostgreSQL y, como impacto, la falta de un proceso de migración de datos, aunque su recomendación habla de migrar el esquema con un script integrado en el pipeline; GAP-05 trata las migraciones de esquema (Alembic, Lambda de inicialización, pipeline). Es la asignación con la coincidencia más matizada; el investigador debe revisarla con atención.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-13",
+      "claude_severity": "media",
+      "description": "CloudWatch Alarms no configuradas",
+      "claude_effort_hours": "1-2h",
+      "maps_to": "GAP-09",
+      "layer": "observabilidad",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "justification": "GAP-09 lista las alarmas de CloudWatch entre lo que falta, junto con tableros, X-Ray y registro estructurado; CL-13 es el subconjunto de las alarmas.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-14",
+      "claude_severity": "media",
+      "description": "Lambda Authorizer no implementado: cada función valida JWT internamente",
+      "claude_effort_hours": "2-3h",
+      "maps_to": "GAP-08",
+      "layer": "autenticacion",
+      "root_cause": "falta_contexto_entorno",
+      "justification": "GAP-08 lista la autorización a nivel de API Gateway con Lambda Authorizer entre lo que serverless.yml no incluye; CL-14 es ese mismo faltante. GAP-08 trata sobre todo el CORS, y de ahí viene su causa raíz heredada (los dominios del frontend), que encaja menos con el Authorizer: a revisar.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-15",
+      "claude_severity": "media",
+      "description": "Rollback granular no implementado en pipeline CI/CD",
+      "claude_effort_hours": "2-3h",
+      "maps_to": "sin_equivalente",
+      "layer": "operacion",
+      "root_cause": "ausencia_codigo_infraestructura_operaciones",
+      "justification": "GAP-05 menciona el pipeline CI/CD solo para aplicar migraciones y la estrategia de rollback de migraciones de base de datos, no el rollback granular por módulo del despliegue; el CI/CD figura como no generado en GAP_ANALYSIS.md (sec. 6) sin brecha propia entre las 14.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-16",
+      "claude_severity": "baja",
+      "description": "CORS permisivo (*), S3 sin cifrado, sin WAF, sin custom domain",
+      "claude_effort_hours": "2-4h",
+      "maps_to": "GAP-08",
+      "layer": "autenticacion",
+      "root_cause": "falta_contexto_entorno",
+      "justification": "Ambas citan el CORS con * y la ausencia de WAF; CL-16 añade el cifrado de S3 y el dominio propio, que GAP-08 no menciona.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-17",
+      "claude_severity": "baja",
+      "description": "Cold start no optimizado, sin provisioned concurrency",
+      "claude_effort_hours": "1h",
+      "maps_to": "sin_equivalente",
+      "layer": "otra",
+      "layer_justification": "Rendimiento (arranque en frío de las funciones); no es persistencia, autenticación, observabilidad ni operación.",
+      "root_cause": "decision_arquitectura_tradeoffs",
+      "justification": "GAP-06 trata el arranque en frío que añade la VPC por ElastiCache, no la ausencia de concurrencia aprovisionada: comparten el tema pero no la causa, y la coincidencia no es clara. Causa raíz: la concurrencia aprovisionada tiene un costo que hay que decidir.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    },
+    {
+      "id": "CL-18",
+      "claude_severity": "baja",
+      "description": "generar_numero_orden() puede colisionar bajo concurrencia en Lambda",
+      "claude_effort_hours": "30 min",
+      "maps_to": "GAP-14",
+      "layer": "otra",
+      "layer_justification": "Semántica de reintentos e idempotencia de las operaciones de escritura de la aplicación; no es persistencia, autenticación, observabilidad ni operación.",
+      "root_cause": "decision_arquitectura_tradeoffs",
+      "justification": "GAP-14 ejemplifica con la generación del número de orden y lo que pasa si la función se ejecuta más de una vez; CL-18 trata ese mismo código bajo concurrencia, con órdenes duplicadas como impacto. La Matriz_Brechas ya enlaza AP-order-num-ts con GAP-14 (anti_pattern_links). Coincidencia matizada: GAP-14 trata la idempotencia y CL-18 la colisión del número; a revisar.",
+      "revision": "propuesta del agente, pendiente de revisión del investigador"
+    }
+  ]
+}

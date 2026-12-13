@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "description": "Acciones de IAM que se aceptan con Resource '*' en las plantillas y guías que generan los Skills (R28.3, T5). Cualquier otra acción con Resource '*' incumple el mínimo privilegio y hace fallar la prueba de política de salida.",
+  "admission_criteria": "Una acción entra en la lista solo si (a) no se asocia a un recurso con ARN propio, o (b) el recurso lo crea el servicio al desplegar y su ARN no se conoce al escribir la plantilla. Cada entrada declara el motivo. Las acciones con comodín (por ejemplo ec2:* o *) no se aceptan nunca. Un cambio en esta lista se revisa como un cambio de seguridad.",
+  "actions": [
+    {
+      "action": "cloudwatch:PutMetricData",
+      "justification": "Publica puntos de datos en un espacio de nombres de métricas y no actúa sobre un recurso con ARN propio. La forma habitual es Resource '*' y el alcance se acota con la clave de condición cloudwatch:namespace."
+    },
+    {
+      "action": "ec2:CreateNetworkInterface",
+      "justification": "Lambda crea las interfaces de red de una función dentro de la VPC al desplegarla, y esas interfaces no existen cuando se escribe la plantilla, por lo que no hay un ARN que nombrar. Es el patrón de la política administrada AWSLambdaVPCAccessExecutionRole."
+    },
+    {
+      "action": "ec2:DeleteNetworkInterface",
+      "justification": "Lambda elimina las interfaces de red que creó para la función en la VPC. Su identificador lo asigna el servicio al desplegar y no se conoce al escribir la plantilla (patrón de AWSLambdaVPCAccessExecutionRole)."
+    },
+    {
+      "action": "ec2:DescribeNetworkInterfaces",
+      "justification": "Es una acción de lectura Describe de EC2, que no admite permisos a nivel de recurso. La necesita el rol de ejecución de una función Lambda dentro de la VPC (patrón de AWSLambdaVPCAccessExecutionRole)."
+    },
+    {
+      "action": "xray:PutTelemetryRecords",
+      "justification": "El demonio de X-Ray envía su telemetría al servicio. La acción no se asocia a un recurso con ARN propio (la política administrada AWSXRayDaemonWriteAccess la concede con Resource '*')."
+    },
+    {
+      "action": "xray:PutTraceSegments",
+      "justification": "Sube los documentos de segmento que producen las funciones con Tracing activo. La acción no se asocia a un recurso con ARN propio (la política administrada AWSXRayDaemonWriteAccess la concede con Resource '*')."
+    }
+  ]
+}

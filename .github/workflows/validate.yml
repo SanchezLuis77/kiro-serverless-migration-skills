@@ -11,6 +11,30 @@ jobs:
     name: Pruebas de los Skills 01 a 05
     runs-on: ubuntu-latest
 
+    # PostgreSQL_Prueba (R7.8, R7.10, D-10). La imagen es la misma que la constante
+    # POSTGRES_IMAGE de skills/_test_support/postgres.py y la misma versión mayor que el
+    # EngineVersion de la plantilla de Aurora; test_ci_postgres_image_matches.py lo comprueba.
+    # La contraseña es la de un servicio desechable que solo existe en este ejecutor.
+    services:
+      postgres:
+        image: postgres:15.4
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      POSTGRES_TEST_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      # Con esta variable la falta de PostgreSQL es un fallo, no una omisión (R7.9).
+      CI_REQUIRE_POSTGRES: "1"
+      # Con esta variable la falta de skills-ref es un fallo, no una omisión (R24.1).
+      REQUIRE_SKILLS_REF: "1"
+
     steps:
     - uses: actions/checkout@v4
 
@@ -25,12 +49,14 @@ jobs:
       run: python -m pip install -r requirements-dev.txt
 
     - name: Syntax check (all Skills)
-      run: python -m compileall -q skills
+      run: |
+        python -m compileall -q skills
         python -m compileall -q -x 'monolith' experiment
 
-    # La suite incluye: Skill 01 (análisis y manifiesto), Skill 02 (detección SQLite y guía),
-    # Skills 03 y 04 (plantillas validadas con cfn-lint, ejecución del código Lambda generado),
-    # Skill 05 y la cadena completa 01 -> 05 con la disposición de carpetas por defecto.
+    # La suite incluye: Skill 01 (análisis y manifiesto), Skill 02 (detección SQLite, guía y
+    # pruebas contra PostgreSQL), Skills 03 y 04 (plantillas validadas con cfn-lint, ejecución
+    # del código Lambda generado), Skill 05 y la cadena completa 01 -> 05 con la disposición
+    # de carpetas por defecto.
     - name: Run test suite
       run: python -m pytest -q
 
@@ -47,3 +73,44 @@ jobs:
         assert fresh == kept, 'monolith/migration-manifest.json está desactualizado: regenéralo con el Skill 01'
         print('manifest up to date')
         PY
+
+  windows:
+    name: Pruebas en Windows (sin PostgreSQL)
+    runs-on: windows-latest
+
+    # Los ejecutores de Windows no admiten servicios de contenedores y su Docker solo ejecuta
+    # contenedores de Windows, de modo que postgres:15.4 no puede iniciarse. Este trabajo no
+    # define POSTGRES_TEST_URL ni CI_REQUIRE_POSTGRES: las pruebas `postgres` se omiten con su
+    # motivo (R7.9) y el resto de la suite se ejecuta igual que en Linux (R26.1).
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        cache: pip
+        cache-dependency-path: requirements-dev.txt
+
+    - name: Install test dependencies
+      run: python -m pip install -r requirements-dev.txt
+
+    # `docker ps` responde en este ejecutor (motor de contenedores de Windows), así que el
+    # fixture intentaría iniciar una imagen de Linux y fallaría. Un `docker` al frente del PATH
+    # declara la causa real: no hay motor de contenedores de Linux. La precondición de Docker
+    # clasifica esa respuesta como motor sin iniciar y omite las pruebas `postgres`.
+    - name: Declare that no Linux container engine is available
+      shell: pwsh
+      run: |
+        $shim = Join-Path $env:RUNNER_TEMP 'no-linux-docker'
+        New-Item -ItemType Directory -Force -Path $shim | Out-Null
+        Set-Content -Path (Join-Path $shim 'docker.cmd') -Encoding ascii -Value @(
+          '@echo off',
+          'echo windows-latest solo ejecuta contenedores de Windows: no hay motor de contenedores de Linux para postgres 1>&2',
+          'exit /b 1')
+        Add-Content -Path $env:GITHUB_PATH -Value $shim
+
+    # `-rs` lista cada prueba omitida con su motivo y la línea final da el número de omitidas;
+    # el resumen de conftest.py añade cuántas pruebas `postgres` se omitieron y por qué.
+    - name: Run test suite (PostgreSQL tests are skipped with their reason)
+      run: python -m pytest -q -rs
