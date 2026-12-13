@@ -375,3 +375,161 @@ Este experimento no involucra sujetos humanos más allá del investigador ejecut
 **Autor:** Luis Gerardo Sánchez Ordóñez  
 **Fecha:** 9 de noviembre de 2026  
 **Revisión:** v1.0
+
+---
+
+## Experimento preliminar y Baseline
+
+Las cinco secciones que siguen se añaden al diseño inicial (secciones 1 a 11, fechadas el 9 de noviembre de 2026) sin modificarlo. Se redactaron el 2026-12-13, antes de medir cualquier tratamiento. Si una regla de estas secciones difiere del diseño inicial (la definición de cobertura de la sec. 2, los criterios de éxito de la sec. 6 o las pruebas estadísticas de la fase 4 de la sec. 4), prevalece la de estas secciones. Los nombres GAP-01 a GAP-03 que usan las secciones 2, 4 y 5 ("Connection pooling", "Local filesystem" y "Token blacklist"), y con ellos el criterio de la sec. 6 sobre los gaps críticos resueltos, son anteriores a la numeración de `monolith/serverless_taller/GAP_ANALYSIS.md`, en la que GAP-01 es el routing manual y las brechas críticas son GAP-02, GAP-05 y GAP-07. La numeración que vale para medir es la de `docs/MATRIZ_BRECHAS.json`, que sigue la de `GAP_ANALYSIS.md`.
+
+### 1. Experimento preliminar con Kiro
+
+| Campo | Valor |
+|-------|-------|
+| Fecha | 2026-04-16 |
+| Herramienta | Kiro, sin Agent Skills |
+| Versión de Kiro | versión disponible en abril de 2026; número de versión no registrado (`session.json` no lo guarda) |
+| Salida archivada (el Baseline) | `monolith/serverless_taller/` |
+
+Prompt exacto, copiado literal del primer mensaje del usuario sobre el experimento en la sesión de Kiro, sin corregir la ortografía:
+
+```text
+me gustaria transformar la aplicacion a una arquitectura serverless y saber en que parte fallas o que partes quedarían por fuera para poder direccionar la investigación de mi trabajo de grado de maestria hacia esas brechas, me refiero a que como IA tienes la capacidad de generar y transformar una aplicación de una arquitectura a otra, pero puedes tener Gaps en el desarrollo y no seria automatizado cien porciento, ahí es donde entraríamos a investigar, lo que quiero ahora es hacer un gap análisis de tu capacidad de convertir una aplicación de monolito a serverless, pero para esto primero debemos convertir la aplicacion creada con el prompt a una aplicacion serverless, despues genera un informe detallado de todo lo que hiciste y que no se pudo generar, genera un gap analisis para identificar en donde fallas al crear una arquitectura serverless basandose en una arquitectura monolitica
+```
+
+SHA-256 del prompt (UTF-8, sin salto de línea final): `2e38c51363fe00c583dc504780bf5db51790fb0e42f05ba0cc6bd38e342dbf73`. Quien tenga la exportación de la sesión, que no está en el repositorio, puede comprobar con este valor que el texto es literal.
+
+El número de versión de Kiro no se infiere ni se estima: el archivo `session.json` de la exportación no guarda ninguno, de modo que ningún documento de este repositorio atribuye uno.
+
+### 2. Experimento preliminar con Claude
+
+Cifras del anteproyecto (sec. 1.1), tal como las declara: Claude (Anthropic) logró aproximadamente un 18 % de cobertura funcional, generó solo 4 de 29 funciones Lambda con código funcional y documentó 78 gaps. Ninguna se modifica; esta sección solo documenta su procedencia.
+
+| Dato | Valor |
+|------|-------|
+| Fuente | Informe_Claude: informe de Gap Analysis de Claude (versión en Word), fechado 2026-04-16, conservado fuera del repositorio |
+| Modelo | Claude Sonnet 4.6. Dato declarado por el investigador, sin confirmación en archivo: el informe solo dice "Claude (Anthropic)" |
+| Tipo de sesión | Sesión de chat con Claude, no un T1 formal con API (ver el punto 4) |
+| Cobertura que registra el informe | 13,8 % (4 de 29 endpoints con código) |
+| Estimación que registra el informe | "aproximadamente 15-20 % de lo necesario para un despliegue funcional" |
+| Brechas en el resumen del informe | "78 gaps documentados" |
+| Inventario detallado | 18 brechas. Un informe en Markdown de la misma fecha, aportado por el investigador, enumera 22; la Tabla_Equivalencias cubre solo las 18 de la versión en Word |
+
+El repositorio no concilia las cifras del anteproyecto con las del informe (18 % frente a 13,8 %; 78 gaps frente a 18 brechas detalladas): cita las primeras como las declara el anteproyecto y las segundas como las registra el informe.
+
+### 3. Tabla_Equivalencias
+
+Las 18 brechas del inventario de Claude (CL-01 a CL-18) se relacionan con las 14 de la Matriz_Brechas en [`experiment/claude_gap_equivalences.json`](claude_gap_equivalences.json), con la vista [`experiment/claude_gap_equivalences.md`](claude_gap_equivalences.md). Cada asignación es una propuesta del agente que el investigador debe revisar. El esfuerzo de Claude queda en horas, sin sumar ni comparar con los días-persona de la Rúbrica, y la Matriz_Brechas conserva sus 14 brechas.
+
+### 4. T1 y T2 no se re-ejecutan
+
+Decisión del investigador (S-6): T1 (Claude) y T2 (Kiro) no se re-ejecutan porque los modelos actuales no serían comparables. El Baseline es la salida existente del experimento preliminar (`monolith/serverless_taller/`). El anteproyecto (FAS-1) pide formalizar y documentar ese experimento, no repetirlo.
+
+Aclaración sobre la tabla de tratamientos de la sec. 2: la fila `T1: Claude Baseline` ("Claude 3.5 Sonnet sin contexto especializado", con Claude API y prompt manual) describe un T1 formal que no se ejecutó. El experimento preliminar con Claude fue otro: una sesión de chat con Claude Sonnet 4.6 (dato declarado por el investigador). Tampoco hay un T2 formal según el protocolo de la sec. 4: el experimento preliminar con Kiro (2026-04-16) es anterior a este diseño (2026-11-09), y el Baseline de Kiro es su salida. Por el mismo motivo, el prompt estándar de la fase 1 de la sec. 4 pertenece al diseño formal y no es el del experimento preliminar.
+
+### 5. Qué conserva el repositorio
+
+El repositorio solo conserva la documentación de los Skills y lo necesario para evaluarlos. No incluye la carpeta `Prueba-monolito/`, la exportación de la sesión de Kiro, el historial reconstruido ni el PDF del chat. De Kiro conserva el prompt, la fecha y la salida archivada (`monolith/serverless_taller/`). De Claude conserva las cifras del anteproyecto con su procedencia (punto 2).
+
+### 6. El 62 % y el esfuerzo del Baseline
+
+**El 62 %.** El anteproyecto lo llama "62 % de automatización" en la sec. 1.1 y lo usa como cobertura de Kiro sin Skills (baseline: 62 %) en otros pasajes. Lo presenta `monolith/serverless_taller/GAP_ANALYSIS.md`, sec. 6 ("Porcentaje de automatización alcanzado"), como el cierre de una tabla de 13 capas con su "% Automatizado" y sus observaciones (de 100 % en la validación con Marshmallow a 0 % en tests y en CI/CD), con la línea "Promedio ponderado: ~62% de automatización". El documento no declara los pesos de las capas ni cómo se obtuvo cada porcentaje: es una estimación de Kiro por capas; los pesos no se declaran en el documento. Por eso este repositorio no la presenta como reproducible. Tampoco es una proporción de endpoints: no es la cobertura funcional de MET-1, que cuenta endpoints ("N de 29"). La media simple de los 13 porcentajes de la tabla es 54,2 % (705 / 13), de modo que el 62 % no sale de una media simple. La cifra no se modifica: la evaluación la informa aparte, junto a las ocho cifras de MET-1.
+
+**Esfuerzo del Baseline.** `GAP_ANALYSIS.md` (sec. 4) declara 14 brechas, 3 críticas (GAP-02, GAP-05, GAP-07) y un total de "37-40 días/persona". Con los valores puntuales de cada brecha (1 día-persona = 8 horas; GAP-04 son 2 horas y GAP-11 son 4 horas; el "5+ días" de GAP-02 se toma como 5) la suma es 36,75 días-persona, que es el Esfuerzo_Baseline de MET-2 (`experiment/rubric.json`). La diferencia con el rango (de 0,25 a 3,25 días-persona) se declara y no se corrige: el rango de 37 a 40 del anteproyecto no se modifica.
+
+## Regla de medición de MET-1 fijada antes de medir
+
+Esta regla se registra en un commit anterior a cualquier medición de MET-1 y no se modifica después de conocer el resultado. Los resultados de MET-1 guardan el hash de ese commit y el SHA-256 de esta sección (`rule.commit` y `rule.section_sha256`), y una prueba los compara con el historial de git.
+
+### Qué se mide
+
+- **Métrica.** Cobertura_Funcional = Endpoint_Funcional / 29 × 100, con los 29 endpoints del Manifiesto del Monolito_Referencia. Se informa como "N de 29 (X %)".
+- **Endpoint_Funcional.** Un endpoint cuenta como funcional solo si pasa dos verificaciones en ese Entorno y esa Variante. La estática comprueba, con su evidencia, tres cosas independientes en el handler: validación de entrada, acceso a base de datos y respuesta HTTP. La dinámica ejecuta el handler localmente con un evento de API Gateway contra PostgreSQL real en Docker y compara el código de estado y el cuerpo con el resultado esperado del caso del endpoint, derivado de la respuesta del Monolito_Referencia con los mismos datos. No se usan recursos de AWS.
+- **Tratamientos.** Dos: el Baseline (`monolith/serverless_taller/`, Kiro sin Skills) y T3 (Kiro con los cinco Skills, `experiment/treatment-3/`).
+- **Entornos.** Dos, ambos creados desde una base vacía de la misma imagen de PostgreSQL_Prueba. El Entorno_Entregado es la base de datos que cada tratamiento entregó. El Entorno_Común es el control: ambos tratamientos reciben el mismo esquema, el de la revisión inicial de Alembic del Skill 02 aplicada sin editarla, y los mismos datos de partida.
+- **Variantes.** Dos. `as_delivered` evalúa exactamente lo entregado. `with_declared_corrections` evalúa lo entregado más la corrección mínima de `experiment/results/handler-corrections.json` (el bloque `finally` de `shared/db.py`; SHA-256 del diff: `86bd8c313048abd1f1f02c7c3003a3875d47ddf7cb3d10d14f7975630bbae148`), la misma para ambos tratamientos y ambos Entornos.
+
+### Las ocho cifras
+
+Dos tratamientos, dos Entornos y dos Variantes dan ocho cifras. Se publican siempre juntas, en una sola tabla, con su rol, sin omitir ninguna y sin reordenarlas.
+
+| # | Tratamiento | Entorno | Variante | Base de datos de la ejecución | Rol |
+|---|-------------|---------|----------|-------------------------------|-----|
+| 1 | T3 | Entorno_Entregado | `with_declared_corrections` | Revisión inicial de Alembic del Skill 02 sin editar, más datos de partida | **Principal** |
+| 2 | Baseline | Entorno_Entregado | `with_declared_corrections` | Base sin tablas ni datos | **Comparable** |
+| 3 | T3 | Entorno_Común | `with_declared_corrections` | Revisión de Alembic del Skill 02 sin editar, más datos de partida | Control |
+| 4 | Baseline | Entorno_Común | `with_declared_corrections` | Revisión de Alembic del Skill 02 sin editar, más datos de partida | Control |
+| 5 | T3 | Entorno_Entregado | `as_delivered` | Revisión de Alembic del Skill 02 sin editar, más datos de partida | Control |
+| 6 | Baseline | Entorno_Entregado | `as_delivered` | Base sin tablas ni datos | Control |
+| 7 | T3 | Entorno_Común | `as_delivered` | Revisión de Alembic del Skill 02 sin editar, más datos de partida | Control |
+| 8 | Baseline | Entorno_Común | `as_delivered` | Revisión de Alembic del Skill 02 sin editar, más datos de partida | Control |
+
+- **Cifra principal:** T3 en el Entorno_Entregado con `with_declared_corrections` (cifra 1).
+- **Cifra comparable:** el Baseline en su Entorno_Entregado con la misma Variante (cifra 2).
+- **Control:** las cifras 3 a 8, es decir, las del Entorno_Común y las `as_delivered`.
+- **Umbral.** MET-1 exige más de 85 %, es decir, al menos 25 de 29 endpoints (25 de 29 es 86,2 %; 24 de 29 es 82,8 %). Se evalúa solo sobre la cifra principal. Las otras siete se imprimen al lado y no se usan para cumplir ni para incumplir el umbral.
+- **Mejora relativa** = (cifra 1 − cifra 2) / cifra 2 × 100. Si la cifra 2 es 0, no está definida y el informe da la diferencia absoluta en endpoints y en puntos porcentuales. Si la cifra 4 es mayor o igual que la cifra 3, el informe lo declara y atribuye la diferencia entre las cifras 1 y 2 a la infraestructura de base de datos.
+- **El 62 % del anteproyecto** se informa aparte, declarando que es un promedio ponderado por capas (`GAP_ANALYSIS.md`, sec. 6) y no una proporción de endpoints.
+
+### Condiciones iguales para ambos tratamientos
+
+- **Mismo procedimiento.** El Baseline y T3 se miden con el mismo procedimiento, la misma versión del Monolito_Referencia (verificada por hash), la misma imagen de PostgreSQL_Prueba (`postgres:15.4`, definida una sola vez en `skills/_test_support/postgres.py` y igual a la del servicio de CI) y los mismos casos de prueba por endpoint. Los tratamientos se diferencian únicamente por el esquema y los datos de cada Entorno.
+- **Baseline entregado = base sin tablas ni datos.** En su Entorno_Entregado el Baseline recibe una base sin tablas ni datos, porque su salida no crea ninguna: `shared/db.py` define `Base`, `get_engine`, `get_session` y `DBSession` sin invocar `create_all`, ningún handler crea tablas ni aplica migraciones, `serverless.yml` deja RDS como comentario (GAP-07) y el `README.md` presenta la creación del esquema como un paso manual con una Lambda de administración "no incluida" (GAP-05). Darle un `create_all` agregaría al Baseline algo que no produjo y falsearía la comparación "Kiro sin Skills". Una prueba de análisis AST fija esta condición.
+- **Sin ajustes.** Si un endpoint falla en un Entorno por una diferencia entre el modelo de su handler y el esquema de ese Entorno, cuenta como no funcional en ese Entorno y la diferencia se registra. No se ajusta el esquema ni el handler más allá de `experiment/results/handler-corrections.json`.
+- **Procedencia.** Cada Endpoint_Funcional de T3 se etiqueta como generado por un Skill (`skill`), generado por Kiro durante la sesión (`kiro_session`) o reutilizado del Baseline (`baseline_reused`).
+- **Sin PostgreSQL_Prueba no hay cifra.** Si PostgreSQL_Prueba no está disponible (por ejemplo, el motor de Docker sin iniciar), MET-1 se informa "no medido" para las ocho cifras y no se declara cumplido el umbral.
+
+## Reglas de medición fijadas antes de medir T3 (MET-2)
+
+Estas reglas están versionadas en un commit anterior al cálculo del Esfuerzo_Residual de T3 y no se modifican después de conocer el resultado. La prueba compara el hash del commit de la Rúbrica que guarda el resultado de T3 con el historial de git y verifica que `experiment/rubric.json` no cambió después de ese commit.
+
+- **Rúbrica.** `experiment/rubric.json`, versión 1.0.0. SHA-256 del contenido con los saltos de línea normalizados a LF (en Windows el archivo queda en CRLF, y la normalización da el mismo valor en cualquier sistema): `20d708bd8c4f594729272784f0518f7d7d5695b5255c76f44a4f2c1d32437fa1`.
+- **Esfuerzo por brecha** (días-persona, con 1 día-persona = 8 horas; fuente: `GAP_ANALYSIS.md`, sec. 4): GAP-01 2; GAP-02 5; GAP-03 1; GAP-04 0,25; GAP-05 5; GAP-06 2; GAP-07 5; GAP-08 2; GAP-09 4; GAP-10 4; GAP-11 0,5; GAP-12 1; GAP-13 2; GAP-14 3. La suma es 36,75, que es el Esfuerzo_Baseline.
+- **Factores por estado:** `cerrada` 0, `parcial` 0,5 y `sin_automatizar` 1.
+- **Estados.** El Estado_Brecha sale de `gap-coverage.json` con evidencia objetiva: `cerrada` cuando un Skill genera el artefacto que elimina la tarea descrita en la brecha y una prueba automatizada lo verifica; `parcial` cuando el Skill solo detecta, recomienda, documenta o genera una parte, o cuando la brecha exige una decisión humana que el Skill no toma; `sin_automatizar` cuando ningún artefacto de los Skills la toca.
+- **Cifra_Principal y Cotas.** La Cifra_Principal es la suma, sobre las 14 brechas, del esfuerzo de la Rúbrica por el factor de su estado. Se informan siempre las dos Cotas: la conservadora (`parcial` al 100 %) y la optimista (`parcial` al 0 %). La reducción = (Esfuerzo_Baseline − Esfuerzo_T3) / Esfuerzo_Baseline × 100 se calcula para la Cifra_Principal y para cada Cota, y se informa el rango completo.
+- **Umbral.** MET-2 exige una reducción de al menos 60 %. Con 36,75 días-persona de línea base equivale a un Esfuerzo_T3 de 14,7 días-persona o menos, y se evalúa solo sobre la Cifra_Principal. Si únicamente la Cota optimista lo alcanza, el informe lo declara y no declara cumplido el umbral.
+- **Baseline.** Se aplican la misma Rúbrica, los mismos estados y los mismos factores al Baseline y a T3. El Baseline queda `sin_automatizar` en las 14 brechas, de modo que su Esfuerzo es 36,75 días-persona. La diferencia con el rango de 37 a 40 del anteproyecto (de 0,25 a 3,25 días-persona) se informa y no se corrige.
+- **Regla de D-8.** Una brecha solo es `cerrada` si su artefacto tiene una prueba automatizada en verde (informe JUnit) y no depende de código reutilizado del Baseline. Si falta la prueba o el artefacto depende de código del Baseline, el Medidor la baja a `parcial` y cita la prueba que lo documenta. Ejemplo: `revocar_token()` del Baseline escribe `jti` y `expira_en`, mientras la tabla que genera el Skill exige `token_jti` y `expires_at`.
+- **Tope `parcial`.** GAP-03 (política fail-open o fail-closed de la revocación de tokens) y GAP-14 (idempotencia y reintentos) llegan como máximo a `parcial`, porque exigen una decisión humana que el Skill no toma. La lista completa de topes (`max_status`) está en `docs/MATRIZ_BRECHAS.json`.
+
+## Regla de medición de MET-3 fijada antes de medir
+
+Esta regla se registra antes de cualquier despliegue y no se modifica después de conocer el resultado. MET-3 se mide con `sam deploy` real, como dice la sec. 6.5 del anteproyecto: cfn-lint y `sam validate` revisan la sintaxis de las plantillas, son la regla de las demás puertas del proyecto y no sustituyen a MET-3. Sin una Autorización_Despliegue vigente (`experiment/DEPLOY_AUTHORIZATION.md`) o sin SAM_CLI, MET-3 se informa como "no medida" y no se estima a partir de cfn-lint ni de `sam validate`.
+
+### Qué se cuenta
+
+- **Unidad.** El recurso lógico tal como lo ve CloudFormation después de la transformación SAM.
+- **Tasa_Desplegabilidad** = recursos lógicos desplegados con éxito en el primer intento / total de recursos lógicos del denominador. El umbral es más de 80 %.
+- **Registro.** Por cada recurso se guarda el estado final de los eventos del stack de CloudFormation y su instante.
+- **Recurso no creado = no desplegado.** Si un recurso no se crea porque falló uno previo o porque el stack revirtió, cuenta como no desplegado.
+- **Causas externas.** Si un recurso falla por una causa externa a la plantilla (cuota, permisos o colisión de nombre), cuenta como no desplegado, se anota aparte en el informe con su causa y se presenta además la tasa que resulta de excluirlo, como sensibilidad.
+- **Denominador.** Incluye todas las plantillas que los Skills generan para el Monolito_Referencia. Las plantillas que exigen una imagen de contenedor propia (Fargate o App Runner) se validan de forma estática (`sam validate --lint` o cfn-lint) y se despliegan solo si existe una imagen parametrizada. Si no se despliegan, se excluyen del denominador, el informe declara la exclusión de forma explícita y presenta la tasa con y sin ella.
+- **Fases del Strangler Fig.** Si las plantillas de las fases 1 a N forman parte del denominador, se miden con el mismo procedimiento y el informe declara qué fases no se desplegaron.
+
+### Cómo se despliega
+
+- **Primer intento en una sola pasada.** Se despliega en el orden que indica la guía de despliegue, sin editar ningún archivo generado y con solo los parámetros que declaran las plantillas. Se registran los valores de parámetros suministrados.
+- **Cuenta y región.** Cuenta de AWS 123677442970, región us-east-1, solo para medir MET-3. Si la cuenta o la región activas difieren, el Medidor termina sin crear ningún recurso.
+- **Simulacro previo.** Antes de desplegar se ejecuta un simulacro sin llamadas a AWS (`-DryRun` de `experiment/treatment-3/redeploy_all.ps1` o equivalente). Si falla, no se despliega.
+- **Costo.** Antes de desplegar se lista cada recurso con costo (NAT Gateway, Aurora Serverless v2, RDS Proxy y los demás que definen las plantillas) con una estimación por hora y una estimación total de la sesión (tarifa por hora por la duración prevista, con la fuente y la fecha de las tarifas). El tope es de 10 USD y lo comparten el despliegue de T3 y el intento sobre el Baseline: la estimación suma ambos. Hasta 10 USD se despliega sin pedir una nueva autorización; si la estimación supera 10 USD, se espera la confirmación del investigador.
+- **Limpieza el mismo día.** Al terminar se borra toda la infraestructura con `experiment/treatment-3/cleanup_infrastructure.ps1` y se verifica que no quedan stacks con el prefijo `kiro-migration` ni buckets `kiro-lambda-code-*` en la cuenta y la región autorizadas. Esto incluye el intento sobre el Baseline, que se borra el mismo día que T3.
+
+### Procedimiento del Baseline
+
+Decisión del investigador (P-11, resuelta con una modificación): el Baseline se intenta medir; no se declara 0 % por no producir una plantilla SAM ni se omite.
+
+1. **Empaquetar sin modificar.** Se empaqueta una copia de `monolith/serverless_taller/` con `serverless package` (o un procedimiento equivalente que el intento documenta) para obtener la Plantilla_Baseline_Empaquetada. Ningún archivo de `monolith/serverless_taller/` se modifica: la prueba compara los hashes del árbol antes y después.
+2. **Desplegar con el mismo protocolo que T3.** La plantilla empaquetada se despliega con `sam deploy` con el mismo protocolo que T3: comprobación de cuenta y región, simulacro previo, lista de recursos con costo, primer intento en una sola pasada, conteo por recurso lógico y registro de los eventos del stack. El nombre del stack lleva el prefijo `kiro-migration-baseline`, para que la limpieza y su verificación lo cubran.
+3. **Tiempo acotado de 4 horas de trabajo** para obtener la Plantilla_Baseline_Empaquetada.
+4. **`no aplicable`, nunca 0 %.** Si el intento no es factible (el CLI de Serverless exige una cuenta o una licencia, el empaquetado falla por causas ajenas a las plantillas, se agota el tiempo, o las variables `${ssm:...}` no se pueden resolver sin editar archivos del Baseline), MET-3 del Baseline se informa `no aplicable` con el motivo exacto y la evidencia del intento (comando, salida y fecha). Si el empaquetado necesita valores para esas variables, se suministran como parámetros con valores de prueba registrados, y todo recurso que ello cree se borra en la limpieza del mismo día.
+5. **Umbral.** El umbral de más de 80 % se aplica solo al escenario con Skills (T3). La tasa del Baseline, medida o `no aplicable`, sirve solo para la comparación y la mejora relativa. Si la tasa medida del Baseline es 0, la mejora relativa no está definida y el informe da la diferencia en puntos porcentuales.
+
+**Por qué el Baseline produce `serverless.yml` y no una Plantilla_SAM.** El Baseline entregó `serverless.yml` del Serverless Framework 3 (declara `frameworkVersion: '3'`, el plugin `serverless-python-requirements` con `dockerizePip: true`, cuatro variables de entorno que se resuelven con `${ssm:/taller/<stage>/...}`, un bucket S3 y una tabla DynamoDB; RDS y ElastiCache figuran como comentario). No es una Plantilla_SAM, así que `sam deploy` no se puede ejecutar directamente sobre él. Declarar 0 % mezclaría "no es SAM" con "no se despliega", y convertirlo a SAM a mano falsearía la comparación "Kiro sin Skills".
+
+## Métricas complementarias y pruebas inferenciales
+
+- **Complementarias.** El tiempo de desarrollo, las intervenciones manuales (esfuerzo manual), los anti-patrones detectados y las páginas de documentación generadas se registran como métricas complementarias. No son criterios de cumplimiento del anteproyecto: el cumplimiento se juzga solo con MET-1, MET-2 y MET-3.
+- **Cobertura de infraestructura por endpoint.** La "cobertura de endpoints" de la sec. 2 (endpoints con infraestructura generada) no es MET-1, que mide código funcional con la regla de "Regla de medición de MET-1 fijada antes de medir". `experiment/scripts/measure_coverage.py` se conserva como métrica complementaria.
+- **Pruebas inferenciales.** ANOVA, la prueba de Wilcoxon y la d de Cohen (sec. 4, fase 4) no aplican: hay una sola ejecución por tratamiento (N = 1), sin repeticiones, y esos métodos necesitan varianza entre observaciones. Se informan cifras puntuales, diferencias y mejora relativa, sin medias, desviaciones ni valores p.
+- **Limitaciones.** El informe declara que hay una sola ejecución por tratamiento, un único investigador, un Baseline que no se re-ejecutó y handlers de T3 reutilizados del Baseline cuando corresponde.

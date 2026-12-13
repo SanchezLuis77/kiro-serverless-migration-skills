@@ -1,0 +1,37 @@
+{
+  "version": "1.0.0",
+  "person_day_hours": 8,
+  "source": "monolith/serverless_taller/GAP_ANALYSIS.md#4",
+  "status_factor": {
+    "cerrada": 0.0,
+    "parcial": 0.5,
+    "sin_automatizar": 1.0
+  },
+  "threshold_reduction_percent": 60,
+  "baseline_total": 36.75,
+  "efforts": {
+    "GAP-01": 2,
+    "GAP-02": 5,
+    "GAP-03": 1,
+    "GAP-04": 0.25,
+    "GAP-05": 5,
+    "GAP-06": 2,
+    "GAP-07": 5,
+    "GAP-08": 2,
+    "GAP-09": 4,
+    "GAP-10": 4,
+    "GAP-11": 0.5,
+    "GAP-12": 1,
+    "GAP-13": 2,
+    "GAP-14": 3
+  },
+  "anteproyecto_range_person_days": {
+    "min": 37,
+    "max": 40
+  },
+  "difference_from_range_person_days": {
+    "min": 0.25,
+    "max": 3.25
+  },
+  "effort_note": "El esfuerzo está en días-persona (1 día-persona = 8 horas): GAP-04 son 2 horas (0,25) y GAP-11 son 4 horas (0,5); el '5+ días' de GAP-02 se toma como 5. Con esos valores puntuales la suma de las 14 brechas es 36,75 días-persona, que es el Esfuerzo_Baseline. El anteproyecto y la sec. 4 de GAP_ANALYSIS.md declaran un total de 37 a 40 días-persona. La diferencia respecto de ese rango (de 0,25 a 3,25 días-persona) se declara aquí y no se corrige: el rango de 37 a 40 del anteproyecto no se modifica y la suma que usa la medición es 36,75. El umbral de MET-2 (reducción de al menos 60 %) equivale a un Esfuerzo_T3 de 14,7 días-persona o menos, calculado sobre la Cifra_Principal."
+}
