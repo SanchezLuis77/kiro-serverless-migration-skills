@@ -1,10 +1,11 @@
 {
+  "_warning": "ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.",
   "metadata": {
-    "analyzed_at": "2026-12-02T21:37:39.024388+00:00",
-    "monolith_path": "C:\\Users\\lsancheor\\Desktop\\docs\\maestria\\Proyecto-Grado\\kiro-serverless-migration-skills\\monolith",
+    "analyzed_at": "2026-12-14T02:28:37.096079+00:00",
+    "monolith_path": "monolith",
     "total_endpoints": 29,
-    "analyzer_version": "1.0.0",
-    "skill_version": "1.0.0",
+    "analyzer_version": "1.1.0",
+    "skill_version": "1.1.0",
     "warnings": []
   },
   "summary": {
@@ -22,6 +23,10 @@
       "AP-local-filesystem": 1,
       "AP-strftime-sqlite": 1,
       "AP-in-memory-singleton": 2
+    },
+    "pattern_summary": {
+      "capas_simples": 6,
+      "hexagonal": 23
     }
   },
   "modules": [
@@ -31,6 +36,10 @@
       "cohesion": "low",
       "isolation": "high",
       "cross_blueprint_imports": [],
+      "pattern_summary": {
+        "capas_simples": 3,
+        "hexagonal": 2
+      },
       "endpoints": [
         {
           "id": "auth.register",
@@ -39,7 +48,9 @@
           "auth_required": false,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "low",
+          "recommended_pattern": "capas_simples",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -60,15 +71,15 @@
           "auth_required": false,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "low",
+          "recommended_pattern": "capas_simples",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
               "code": "AP-session-flask",
               "description": "Uso de session[...] de Flask como mecanismo de autenticación complementario al JWT. La sesión de Flask es incompatible con el modelo stateless de AWS Lambda y debe eliminarse.",
-              "gap_ids": [
-                "GAP-06"
-              ],
+              "gap_ids": [],
               "severity": "medium",
               "location": "función 'login()'"
             },
@@ -90,7 +101,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "low",
+          "recommended_pattern": "capas_simples",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -111,15 +124,15 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
               "code": "AP-session-flask",
               "description": "Uso de session[...] de Flask como mecanismo de autenticación complementario al JWT. La sesión de Flask es incompatible con el modelo stateless de AWS Lambda y debe eliminarse.",
-              "gap_ids": [
-                "GAP-06"
-              ],
+              "gap_ids": [],
               "severity": "medium",
               "location": "función 'logout()'"
             },
@@ -141,7 +154,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -163,6 +178,10 @@
       "cohesion": "low",
       "isolation": "high",
       "cross_blueprint_imports": [],
+      "pattern_summary": {
+        "capas_simples": 2,
+        "hexagonal": 4
+      },
       "endpoints": [
         {
           "id": "clientes.listar_clientes",
@@ -171,7 +190,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "low",
+          "recommended_pattern": "capas_simples",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         },
@@ -182,7 +203,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         },
@@ -193,7 +216,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         },
@@ -204,7 +229,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         },
@@ -215,7 +242,9 @@
           "auth_required": true,
           "admin_required": true,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         },
@@ -226,7 +255,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "low",
+          "recommended_pattern": "capas_simples",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         }
@@ -238,6 +269,10 @@
       "cohesion": "low",
       "isolation": "high",
       "cross_blueprint_imports": [],
+      "pattern_summary": {
+        "capas_simples": 1,
+        "hexagonal": 5
+      },
       "endpoints": [
         {
           "id": "servicios.listar_servicios",
@@ -246,7 +281,9 @@
           "auth_required": false,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "low",
+          "recommended_pattern": "capas_simples",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         },
@@ -257,7 +294,9 @@
           "auth_required": false,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         },
@@ -268,7 +307,9 @@
           "auth_required": false,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         },
@@ -279,7 +320,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         },
@@ -290,7 +333,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         },
@@ -301,7 +346,9 @@
           "auth_required": true,
           "admin_required": true,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": []
         }
@@ -315,6 +362,10 @@
       "cross_blueprint_imports": [
         "transacciones → clientes"
       ],
+      "pattern_summary": {
+        "capas_simples": 0,
+        "hexagonal": 7
+      },
       "endpoints": [
         {
           "id": "transacciones.listar_ordenes",
@@ -323,7 +374,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -342,7 +395,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -361,7 +416,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -380,7 +437,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -399,7 +458,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -427,7 +488,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "very_high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": true,
           "anti_patterns": [
             {
@@ -455,7 +518,9 @@
           "auth_required": true,
           "admin_required": true,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -477,6 +542,10 @@
       "cross_blueprint_imports": [
         "reportes → servicios"
       ],
+      "pattern_summary": {
+        "capas_simples": 0,
+        "hexagonal": 5
+      },
       "endpoints": [
         {
           "id": "reportes.resumen_negocio",
@@ -485,7 +554,9 @@
           "auth_required": true,
           "admin_required": true,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -504,7 +575,9 @@
           "auth_required": true,
           "admin_required": true,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -541,7 +614,9 @@
           "auth_required": true,
           "admin_required": true,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -560,7 +635,9 @@
           "auth_required": true,
           "admin_required": false,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {
@@ -579,7 +656,9 @@
           "auth_required": true,
           "admin_required": true,
           "compute_target": "lambda",
+          "compute_target_rule": "default",
           "migration_complexity": "high",
+          "recommended_pattern": "hexagonal",
           "requires_architectural_transformation": false,
           "anti_patterns": [
             {

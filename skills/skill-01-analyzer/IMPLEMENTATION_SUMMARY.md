@@ -55,14 +55,14 @@
 - ✅ Migration sequence generation (Strangler Fig pattern)
 - ✅ Lambda Layer recommendations
 - ✅ Cohesion & isolation metrics
-- ✅ Complete error handling (exit codes 0, 1, 2, 3)
+- ✅ Complete error handling (exit codes 0, 1, 2, 3, 4). Code 2 covers both `NO_BLUEPRINTS_FOUND` and `NO_ENDPOINTS_FOUND` and names the scope restriction "solo monolitos Python con Flask y SQLAlchemy"; code 4 is an invalid `--analyzed-at` or `SOURCE_DATE_EPOCH`
 - ✅ JSON manifest generation
 
 ### Anti-Pattern Detectors (7/7)
 1. ✅ **AP-local-filesystem** — File uploads to local disk (GAP-02)
 2. ✅ **AP-strftime-sqlite** — SQLite-specific date functions (GAP-04)
 3. ✅ **AP-token-blacklist** — In-memory token blacklist (GAP-03)
-4. ✅ **AP-session-flask** — Flask session usage (GAP-06)
+4. ✅ **AP-session-flask** — Flask session usage (no associated gap)
 5. ✅ **AP-order-num-ts** — Timestamp-based IDs (GAP-14)
 6. ✅ **AP-cross-blueprint** — Cross-module imports
 7. ✅ **AP-in-memory-singleton** — Singleton patterns

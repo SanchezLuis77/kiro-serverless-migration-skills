@@ -314,21 +314,30 @@ Anti-patrones detectados:
 
 ## Troubleshooting
 
-### Issue: "No blueprints found"
+### Issue: "No blueprints found" or "No endpoints found"
 
-**Symptoms:**
+**Symptoms:** The analyzer exits with code 2 and writes no manifest. The JSON error on `stderr` is one of these two:
 ```json
 {
   "error": "NO_BLUEPRINTS_FOUND",
   "message": "No se encontraron blueprints Flask..."
 }
 ```
+```json
+{
+  "error": "NO_ENDPOINTS_FOUND",
+  "message": "Se encontraron 1 blueprint(s) Flask en '...', pero ninguno define endpoints..."
+}
+```
+
+In both cases the message and the `warnings` list name the scope restriction: the Skill only covers "solo monolitos Python con Flask y SQLAlchemy".
 
 **Causes:**
-1. Not a Flask application
+1. Not a Flask application (the Skill only analyzes Python monoliths with Flask and SQLAlchemy)
 2. No `app/__init__.py` file
 3. Blueprints not registered
 4. Different directory structure
+5. The blueprints exist but their `routes.py` defines no route (`NO_ENDPOINTS_FOUND`)
 
 **Solutions:**
 1. Verify `app/__init__.py` contains:
@@ -358,6 +367,26 @@ Anti-patrones detectados:
 1. Use absolute path: `--path /full/path/to/app`
 2. Verify directory exists: `ls -la /path/to/app`
 3. Check permissions: `ls -ld /path/to/app`
+
+---
+
+### Issue: "Invalid timestamp" (exit code 4)
+
+**Symptoms:**
+```json
+{
+  "error": "INVALID_ANALYZED_AT",
+  "message": "--analyzed-at: '...' no es una fecha ISO 8601 válida..."
+}
+```
+
+The analyzer exits with code 4 before analyzing anything and writes no manifest.
+
+**Cause:** The value of `--analyzed-at`, or of the `SOURCE_DATE_EPOCH` environment variable when the option is absent, is not valid.
+
+**Solutions:**
+1. Pass an ISO 8601 date: `--analyzed-at 2026-01-01T00:00:00+00:00`
+2. Or set `SOURCE_DATE_EPOCH` to Unix seconds, for example `1767225600`
 
 ---
 
@@ -407,10 +436,12 @@ Anti-patrones detectados:
 
 **Symptoms:** Migration sequence doesn't match your knowledge of dependencies.
 
-**Cause:** Analyzer uses heuristics based on:
-- Cross-blueprint imports
-- Cohesion scores
-- Anti-pattern severity
+**Cause:** The analyzer orders the modules by ascending coupling score and breaks ties by module name (alphabetical). The score adds:
+- 10 points per cross-blueprint import
+- 20 points if the module isolation is `low` (10 if `medium`)
+- 30 points per `critical` anti-pattern
+
+It is a coupling criterion between modules. It does not use the per-endpoint `migration_complexity`, so a module with complex endpoints can come before a more coupled one.
 
 **Solution:**
 - Manually reorder phases in manifest

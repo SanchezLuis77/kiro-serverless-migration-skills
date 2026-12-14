@@ -109,8 +109,29 @@ class SkillEntry:
         return [str(arg).format(**values) for arg in self.args]
 
 
+#: Skill 01 (tarea 4.10, rojo transversal). Es el único Skill que produce el manifiesto en lugar de
+#: recibirlo: sus argumentos no usan `{manifest}`. Reciben el monolito de referencia (`--path`) y la
+#: ruta del manifiesto de salida (`--output`, un archivo y no una carpeta) dentro de `{out}`.
+#:
+#: El Analizador no genera IaC: su salida es un único JSON. El registro lo expresa sin cambiar las
+#: pruebas transversales: `templates` no lista ninguna `*.reference.yaml` (el esquema y el ejemplo
+#: del manifiesto son JSON). Así, `test_reference_templates_pass_cfn_lint` no tiene ningún `.yaml`
+#: que pasar por cfn-lint y `test_every_generated_iac_artifact_type_has_a_reference_template` no
+#: encuentra plantillas generadas. Lo que sí aplica de `test_reference_templates.py` es
+#: `test_the_expected_reference_files_exist_in_templates` (R24.3: el esquema y el ejemplo existen).
+#: Por la misma razón, las pruebas de `test_generated_output_policy.py` sobre plantillas YAML
+#: (R28.1 a R28.3) y sobre guías (R28.5) no tienen nada que comprobar. La de la advertencia de
+#: revisión (R28.4) sí aplica al manifiesto, que la lleva en el campo `_warning`.
+SKILL_01 = SkillEntry(
+    folder="skill-01-analyzer",
+    script="analyze_monolith.py",
+    args=("--path", "{monolith}", "--output", "{out}/migration-manifest.json", "--analyzed-at", "2026-01-01T00:00:00+00:00"),
+    templates=("migration-manifest.schema.json", "migration-manifest.example.json"),
+    spec_folder="skill-01-analyzer",
+)
+
 #: Skills que ya tienen puerta de salida. Se llena en la tarea "Registrar el Skill" de cada bloque.
-GATED_SKILLS: List[SkillEntry] = []
+GATED_SKILLS: List[SkillEntry] = [SKILL_01]
 
 
 def gated_params() -> list:

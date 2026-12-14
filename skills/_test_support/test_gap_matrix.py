@@ -9,6 +9,7 @@ que GAP-03 y GAP-14 no pasan de `parcial` y que la copia del Skill 05 es idénti
 Las verificaciones de identificadores por Skill (R19.3) las añaden las tareas 4.8 y 16.1; la
 igualdad con `experiment/rubric.json` la añade la tarea 2.5.
 """
+import ast
 import json
 import re
 import unicodedata
@@ -318,3 +319,86 @@ def test_rubric_declares_the_difference_with_the_proposal_range(rubric):
     note = rubric["effort_note"]
     for text in ("36,75", "37 a 40", "0,25", "3,25", "no se modifica"):
         assert text in note, text
+
+
+# --- Identificadores de brecha del Analizador (R19.3, decisión P-7; tarea 4.9) --------------------------
+# Los siete detectores de anti-patrones de `analyze_monolith.py` declaran `CODE` y `GAP_IDS`. El `GAP_IDS` de
+# cada detector debe ser igual al enlace de `anti_pattern_links` en la matriz, y la brecha enlazada debe
+# existir en la matriz con un tema que no contradiga al anti-patrón. Los detectores se leen por AST: la
+# prueba no importa ni ejecuta el Analizador.
+
+ANALYZER_PATH = REPO / "skills" / "skill-01-analyzer" / "scripts" / "analyze_monolith.py"
+
+# Raíces de palabra (sin acentos ni mayúsculas) de las que al menos una debe abrir una palabra del `title` de
+# la brecha enlazada. Un detector con `GAP_IDS` vacío no se compara con ningún título. `session` no coincide
+# con ninguna de las 14 brechas (GAP-06 es "VPC y cold start ElastiCache"): por eso `AP-session-flask` no
+# admite enlace.
+ANTI_PATTERN_TOPICS = {
+    "AP-local-filesystem": ("upload", "archivo"),
+    "AP-strftime-sqlite": ("strftime",),
+    "AP-token-blacklist": ("token", "revocacion"),
+    "AP-order-num-ts": ("idempoten", "reintent"),
+    "AP-session-flask": ("sesion", "session"),
+    "AP-cross-blueprint": ("blueprint", "acoplamiento"),
+    "AP-in-memory-singleton": ("singleton", "memoria"),
+}
+
+
+def _analyzer_detectors() -> dict:
+    """Detectores del Analizador por AST: `CODE` -> clase, `GAP_IDS` y línea de su declaración."""
+    # `utf-8-sig`: el Analizador comienza con BOM y `ast.parse` rechaza el carácter U+FEFF en una cadena.
+    tree = ast.parse(ANALYZER_PATH.read_text(encoding="utf-8-sig"))
+    found = {}
+    for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
+        attrs = {}
+        for stmt in cls.body:
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                name, value = stmt.targets[0].id, stmt.value
+            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+                name, value = stmt.target.id, stmt.value
+            else:
+                continue
+            if name in ("CODE", "GAP_IDS"):
+                attrs[name] = (ast.literal_eval(value), stmt.lineno)
+        if {"CODE", "GAP_IDS"} <= set(attrs):
+            code = attrs["CODE"][0]
+            assert code not in found, f"detector duplicado: {code}"
+            found[code] = {"class": cls.name, "gap_ids": attrs["GAP_IDS"][0], "line": attrs["GAP_IDS"][1]}
+    return found
+
+
+@pytest.fixture(scope="module")
+def detectors() -> dict:
+    return _analyzer_detectors()
+
+
+def test_analyzer_has_one_detector_per_anti_pattern_link_of_the_matrix(matrix, detectors):
+    assert len(detectors) == 7, sorted(detectors)
+    assert sorted(detectors) == sorted(matrix["anti_pattern_links"])
+
+
+@pytest.mark.parametrize("code", list(ANTI_PATTERN_LINKS))
+def test_detector_gap_ids_equal_the_matrix_anti_pattern_links(code, matrix, detectors):
+    assert code in detectors, f"{code}: el Analizador no tiene un detector con ese CODE"
+    assert code in matrix["anti_pattern_links"], f"{code}: la matriz no lo enlaza en anti_pattern_links"
+    detector = detectors[code]
+    expected = matrix["anti_pattern_links"][code]
+    assert detector["gap_ids"] == expected, (
+        f"{code}: {detector['class']}.GAP_IDS = {detector['gap_ids']} "
+        f"({ANALYZER_PATH.name}:{detector['line']}), pero anti_pattern_links de la matriz = {expected}"
+    )
+
+
+@pytest.mark.parametrize("code", list(ANTI_PATTERN_LINKS))
+def test_detector_gap_ids_exist_in_the_matrix_and_do_not_contradict_its_title(code, gaps, detectors):
+    assert code in detectors, f"{code}: el Analizador no tiene un detector con ese CODE"
+    detector = detectors[code]
+    stems = ANTI_PATTERN_TOPICS[code]
+    for gap_id in detector["gap_ids"]:
+        assert gap_id in gaps, f"{code}: {gap_id} no existe en la matriz"
+        title = gaps[gap_id]["title"]
+        words = re.findall(r"\w+", _fold(title))
+        assert any(word.startswith(stem) for word in words for stem in stems), (
+            f"{code}: {detector['class']}.GAP_IDS enlaza {gap_id}, que en la matriz es {title!r}; "
+            f"ninguna de sus palabras trata de {stems} ({ANALYZER_PATH.name}:{detector['line']})"
+        )

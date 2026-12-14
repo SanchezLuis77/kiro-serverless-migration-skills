@@ -1,0 +1,295 @@
+{
+  "title": "Manifiesto de migración (migration-manifest.json)",
+  "description": "Esquema JSON (borrador 2020-12). Contrato entre el Skill 01 (Analizador, que lo escribe) y los Skills 02 a 05 (que lo leen). Cierra con additionalProperties: false la raíz, metadata, summary, módulo, endpoint, anti-patrón, capa, servicio y paso de la secuencia, y fija dominios cerrados para compute_target, compute_target_rule, migration_complexity y recommended_pattern. La raíz admite además la propiedad opcional _warning (advertencia de revisión profesional, R28.4). Los invariantes de suma no se pueden expresar en JSON Schema y los comprueba el Analizador (ManifestBuilder._validate_invariants): I-1 summary.total_endpoints es la suma de len(endpoints) de los módulos; I-2 lambda_candidates + fargate_candidates + app_runner_candidates + requires_transformation es total_endpoints; I-3 la suma de summary.pattern_summary es total_endpoints; I-4 el pattern_summary de cada módulo suma len(endpoints) del módulo.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["metadata", "summary", "modules", "lambda_layers", "migration_sequence", "services"],
+  "properties": {
+    "_warning": {
+      "description": "Advertencia de que un profesional debe revisar el contenido antes de aplicarlo en un entorno productivo (R28.4). Opcional: los manifiestos anteriores a la versión 1.1.0 no la llevan.",
+      "type": "string",
+      "minLength": 1
+    },
+    "metadata": { "$ref": "#/$defs/metadata" },
+    "summary": { "$ref": "#/$defs/summary" },
+    "modules": {
+      "description": "Un elemento por módulo (blueprint de Flask) con endpoints.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/module" }
+    },
+    "lambda_layers": {
+      "description": "Lambda Layers recomendadas.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/lambda_layer" }
+    },
+    "migration_sequence": {
+      "description": "Orden de migración: puntuación de acoplamiento ascendente y, en empate, nombre del módulo.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/migration_step" }
+    },
+    "services": {
+      "description": "Módulos de servicio analizados (*_service.py). Uno sin hallazgos también se lista, con anti_patterns vacío.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/service" }
+    }
+  },
+  "$defs": {
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["analyzed_at", "monolith_path", "total_endpoints", "analyzer_version", "skill_version", "warnings"],
+      "properties": {
+        "analyzed_at": {
+          "description": "Instante del análisis en ISO 8601 con desfase explícito (UTC: +00:00 o Z).",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        "monolith_path": {
+          "description": "Ruta del monolito analizado, tal como se recibió en --path.",
+          "type": "string",
+          "minLength": 1
+        },
+        "total_endpoints": { "$ref": "#/$defs/count" },
+        "analyzer_version": { "$ref": "#/$defs/version" },
+        "skill_version": { "$ref": "#/$defs/version" },
+        "warnings": {
+          "description": "Advertencias acumuladas durante el análisis.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total_endpoints",
+        "lambda_candidates",
+        "fargate_candidates",
+        "app_runner_candidates",
+        "requires_transformation",
+        "critical_blockers",
+        "anti_pattern_summary",
+        "pattern_summary"
+      ],
+      "properties": {
+        "total_endpoints": { "$ref": "#/$defs/count" },
+        "lambda_candidates": { "$ref": "#/$defs/count" },
+        "fargate_candidates": { "$ref": "#/$defs/count" },
+        "app_runner_candidates": { "$ref": "#/$defs/count" },
+        "requires_transformation": { "$ref": "#/$defs/count" },
+        "critical_blockers": { "$ref": "#/$defs/count" },
+        "anti_pattern_summary": {
+          "description": "Conteo de hallazgos por código de anti-patrón (endpoints y servicios).",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/anti_pattern_code" },
+          "additionalProperties": { "$ref": "#/$defs/count" }
+        },
+        "pattern_summary": { "$ref": "#/$defs/pattern_summary" }
+      }
+    },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "url_prefix",
+        "cohesion",
+        "isolation",
+        "cross_blueprint_imports",
+        "pattern_summary",
+        "endpoints"
+      ],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "url_prefix": { "type": "string", "minLength": 1 },
+        "cohesion": { "$ref": "#/$defs/level" },
+        "isolation": { "$ref": "#/$defs/level" },
+        "cross_blueprint_imports": {
+          "description": "Dependencias entre blueprints con la forma \"origen → destino\".",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "pattern_summary": { "$ref": "#/$defs/pattern_summary" },
+        "endpoints": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/endpoint" }
+        }
+      }
+    },
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "method",
+        "path",
+        "auth_required",
+        "admin_required",
+        "compute_target",
+        "compute_target_rule",
+        "migration_complexity",
+        "recommended_pattern",
+        "requires_architectural_transformation",
+        "anti_patterns"
+      ],
+      "properties": {
+        "id": {
+          "description": "Identificador \"<módulo>.<función>\".",
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+        },
+        "path": { "type": "string", "minLength": 1 },
+        "auth_required": { "type": "boolean" },
+        "admin_required": { "type": "boolean" },
+        "compute_target": {
+          "type": "string",
+          "enum": ["lambda", "fargate", "app_runner"]
+        },
+        "compute_target_rule": {
+          "description": "Regla que motivó el destino. default si y solo si el destino es lambda por omisión.",
+          "type": "string",
+          "enum": ["unbounded-loop", "temp-filesystem-state", "readonly-public-module", "default"]
+        },
+        "migration_complexity": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "very_high"]
+        },
+        "recommended_pattern": {
+          "description": "capas_simples si y solo si migration_complexity es low (R3.2); hexagonal en los demás casos.",
+          "type": "string",
+          "enum": ["capas_simples", "hexagonal"]
+        },
+        "requires_architectural_transformation": { "type": "boolean" },
+        "anti_patterns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/anti_pattern" }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["compute_target"],
+            "properties": { "compute_target": { "const": "lambda" } }
+          },
+          "then": {
+            "properties": { "compute_target_rule": { "const": "default" } }
+          },
+          "else": {
+            "properties": { "compute_target_rule": { "not": { "const": "default" } } }
+          }
+        },
+        {
+          "if": {
+            "required": ["migration_complexity"],
+            "properties": { "migration_complexity": { "const": "low" } }
+          },
+          "then": {
+            "properties": { "recommended_pattern": { "const": "capas_simples" } }
+          },
+          "else": {
+            "properties": { "recommended_pattern": { "const": "hexagonal" } }
+          }
+        }
+      ]
+    },
+    "anti_pattern": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "description", "gap_ids", "severity", "location"],
+      "properties": {
+        "code": { "$ref": "#/$defs/anti_pattern_code" },
+        "description": { "type": "string" },
+        "gap_ids": {
+          "description": "Identificadores de la Matriz_Brechas; vacío cuando el anti-patrón no tiene brecha (decisión P-7).",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^GAP-[0-9]{2}$" }
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["critical", "high", "medium", "low"]
+        },
+        "location": { "type": "string" }
+      }
+    },
+    "anti_pattern_code": {
+      "type": "string",
+      "enum": [
+        "AP-local-filesystem",
+        "AP-strftime-sqlite",
+        "AP-session-flask",
+        "AP-order-num-ts",
+        "AP-token-blacklist",
+        "AP-cross-blueprint",
+        "AP-in-memory-singleton"
+      ]
+    },
+    "pattern_summary": {
+      "description": "Conteo de endpoints por patrón recomendado. Lleva siempre las dos claves, también con 0.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capas_simples", "hexagonal"],
+      "properties": {
+        "capas_simples": { "$ref": "#/$defs/count" },
+        "hexagonal": { "$ref": "#/$defs/count" }
+      }
+    },
+    "lambda_layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "description", "consumed_by"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "consumed_by": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "migration_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase", "module", "justification", "prerequisites"],
+      "properties": {
+        "phase": { "type": "integer", "minimum": 1 },
+        "module": { "type": "string", "minLength": 1 },
+        "justification": { "type": "string" },
+        "prerequisites": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "file", "anti_patterns"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "file": { "type": "string", "minLength": 1 },
+        "anti_patterns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/anti_pattern" }
+        }
+      }
+    },
+    "level": {
+      "type": "string",
+      "enum": ["high", "medium", "low"]
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    }
+  }
+}

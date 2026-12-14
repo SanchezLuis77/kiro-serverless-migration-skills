@@ -1,0 +1,108 @@
+{
+  "_warning": "ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.",
+  "metadata": {
+    "analyzed_at": "2026-12-03T00:00:00+00:00",
+    "monolith_path": "/ruta/al/monolito",
+    "total_endpoints": 2,
+    "analyzer_version": "1.1.0",
+    "skill_version": "1.1.0",
+    "warnings": []
+  },
+  "summary": {
+    "total_endpoints": 2,
+    "lambda_candidates": 2,
+    "fargate_candidates": 0,
+    "app_runner_candidates": 0,
+    "requires_transformation": 0,
+    "critical_blockers": 0,
+    "anti_pattern_summary": {
+      "AP-session-flask": 1
+    },
+    "pattern_summary": {
+      "capas_simples": 1,
+      "hexagonal": 1
+    }
+  },
+  "modules": [
+    {
+      "name": "servicios",
+      "url_prefix": "/api/servicios",
+      "cohesion": "high",
+      "isolation": "high",
+      "cross_blueprint_imports": [],
+      "pattern_summary": {
+        "capas_simples": 1,
+        "hexagonal": 1
+      },
+      "endpoints": [
+        {
+          "id": "servicios.listar_servicios",
+          "method": "GET",
+          "path": "/api/servicios/",
+          "auth_required": false,
+          "admin_required": false,
+          "compute_target": "lambda",
+          "compute_target_rule": "default",
+          "migration_complexity": "low",
+          "recommended_pattern": "capas_simples",
+          "requires_architectural_transformation": false,
+          "anti_patterns": []
+        },
+        {
+          "id": "servicios.crear_servicio",
+          "method": "POST",
+          "path": "/api/servicios/",
+          "auth_required": true,
+          "admin_required": true,
+          "compute_target": "lambda",
+          "compute_target_rule": "default",
+          "migration_complexity": "medium",
+          "recommended_pattern": "hexagonal",
+          "requires_architectural_transformation": false,
+          "anti_patterns": [
+            {
+              "code": "AP-session-flask",
+              "description": "Uso de session[...] de Flask como mecanismo de autenticación complementario al JWT. La sesión de Flask es incompatible con el modelo stateless de AWS Lambda y debe eliminarse.",
+              "gap_ids": [],
+              "severity": "medium",
+              "location": "función 'crear_servicio()'"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "lambda_layers": [
+    {
+      "name": "db-layer",
+      "description": "Modelos SQLAlchemy, conexión a RDS Proxy, y lógica de persistencia.",
+      "consumed_by": [
+        "all_modules"
+      ]
+    },
+    {
+      "name": "auth-layer",
+      "description": "Validación JWT, DynamoDB blacklist, y lógica de autorización.",
+      "consumed_by": [
+        "auth",
+        "api_gateway_authorizer"
+      ]
+    },
+    {
+      "name": "utils-layer",
+      "description": "Funciones auxiliares y utilerías sin dependencias de Flask.",
+      "consumed_by": [
+        "all_modules"
+      ]
+    }
+  ],
+  "migration_sequence": [
+    {
+      "phase": 1,
+      "module": "servicios",
+      "justification": "Menor acoplamiento (isolation=high). Migración de bajo riesgo.",
+      "prerequisites": []
+    }
+  ],
+  "services": []
+}

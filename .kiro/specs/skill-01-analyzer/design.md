@@ -985,3 +985,86 @@ def test_property_robustness_no_unhandled_exception(file_contents):
     assert result.returncode in {0, 1, 2, 3}
 ```
 
+---
+
+## Relación con Kiro
+
+Esta sección cierra para el Skill 01 la tabla T2 de `design.md` de la especificación `skills-anteproyecto-compliance` (R24.5; OE2, FAS-2). Los archivos citados existen en `.kiro/steering/` y en `.kiro/hooks/`. No modifica el diseño descrito arriba.
+
+| Elemento | Qué acompaña al Skill 01 | Motivo |
+|---|---|---|
+| Steering | `.kiro/steering/skills-development.md`, `.kiro/steering/project-context.md` y `.kiro/steering/monolith-reference.md` | Fijan las reglas que el agente sigue al editar el Skill 01 y el resultado que se espera sobre el monolito de referencia. |
+| Hooks | `validate-skill-md.json`, `python-script-lint.json` y `gap-coverage-check.json` | Automatizan durante el desarrollo las comprobaciones de formato del `SKILL.md`, de calidad y privacidad del script y de cobertura de brechas. |
+| Powers | No se empaqueta como Power. | Un Power agrupa Skills, servidores MCP y steering. El Skill 01 no necesita ningún servidor MCP porque analiza archivos locales con la biblioteca estándar de Python, sin red ni servicios externos. |
+
+### Steering
+
+- `.kiro/steering/skills-development.md`: formato obligatorio del `SKILL.md` (frontmatter, secciones «Cuándo activar este Skill» e «Instrucciones para el agente», uso de `<SKILL_DIR>` en los comandos), estructura de carpetas de un Skill y las responsabilidades del Skill 01 (sección «Skill 1: Analizador de Monolito»).
+- `.kiro/steering/project-context.md`: objetivo del proyecto, estructura del repositorio y restricciones de alcance (solo monolitos Python con Flask y SQLAlchemy, solo AWS, los Skills no refactorizan la lógica de negocio).
+- `.kiro/steering/monolith-reference.md`: el monolito de referencia *Taller PyME* (5 módulos, 29 endpoints y sus anti-patrones), que es el caso canónico de prueba del Analizador.
+
+### Hooks
+
+| Hook | Evento | Qué pide al agente |
+|---|---|---|
+| `validate-skill-md.json` | `fileEdited` sobre `skills/**/SKILL.md` | Comprobar el estándar agentskills.io (frontmatter, secciones obligatorias, `<SKILL_DIR>`, menos de 500 líneas) con `python -m pytest skills/_test_support/test_skill_format.py`. |
+| `python-script-lint.json` | `fileEdited` sobre `skills/**/scripts/*.py` (incluye `analyze_monolith.py`) | Comprobar que el script no llama a servicios externos, que maneja los errores de parseo del AST, que su salida es JSON serializable, que tiene docstring y que es compatible con Python 3.9+. |
+| `gap-coverage-check.json` | `postTaskExecution` | Comprobar que el resultado cubre las brechas que corresponden al Skill y documentar las pendientes en el `README.md` del Skill. |
+
+- **Ajuste pendiente de `gap-coverage-check.json`.** Hoy el hook lee `monolith/serverless_taller/GAP_ANALYSIS.md`. Pasa a leer también `docs/MATRIZ_BRECHAS.json` (Matriz_Brechas). Ese cambio corresponde a la tarea 19.8 de `skills-anteproyecto-compliance` y esta especificación no lo realiza.
+- **Hook que no aplica.** `validate-sam-templates.json` se dispara al editar `*.yaml` o `*.yml` bajo `skills/`. El Skill 01 no genera IaC y su carpeta `templates/` contiene solo JSON (el esquema y el ejemplo del manifiesto), de modo que ese hook no se dispara con este Skill.
+
+### Powers
+
+El Skill 01 no se empaqueta como Power. El motivo es que un Power agrupa Skills, servidores MCP y steering, y este Skill no usa ningún servidor MCP: el Analizador solo lee archivos del workspace con `ast` y la biblioteca estándar. Se entrega como Skill instalable, copiando `skills/skill-01-analyzer/` a `.kiro/skills/` o importándolo desde el repositorio de GitHub (RES-6). Si el usuario quiere un Power, puede copiar esa carpeta sin cambios dentro de él.
+
+---
+
+## Cambios de la versión 1.1.0
+
+Esta sección registra lo que cambia entre la versión 1.0.0, que describe el contenido anterior de este documento (se conserva sin cambios, incluido el encabezado `Versión: 1.0.0`), y la versión 1.1.0. Las constantes `ANALYZER_VERSION` y `SKILL_VERSION` de `scripts/analyze_monolith.py` pasan de `"1.0.0"` a `"1.1.0"`, y el manifiesto las escribe en `metadata.analyzer_version` y `metadata.skill_version`. Donde el contenido anterior dice `1.0.0` en un ejemplo, es el registro de esa versión.
+
+### Campos nuevos del manifiesto
+
+| Campo | Dónde | Valores | Regla |
+|---|---|---|---|
+| `recommended_pattern` | Cada endpoint | `capas_simples`, `hexagonal` | `capas_simples` para `migration_complexity` `low`; `hexagonal` para `medium`, `high` y `very_high`. Lo asigna `PatternRecommender`, una función pura de la complejidad. |
+| `pattern_summary` | Cada módulo y `summary` (global) | Objeto con las claves `capas_simples` y `hexagonal` | Cuenta los endpoints por patrón recomendado. Lleva siempre las dos claves, también cuando una vale 0. |
+| `compute_target_rule` | Cada endpoint | `unbounded-loop`, `temp-filesystem-state`, `readonly-public-module`, `default` | Regla de `ComputeTargetClassifier` que produjo `compute_target`. Se evalúan en este orden: bucle sin paginar (`fargate`), estado temporal en disco (`fargate`), módulo de solo lectura pública (`app_runner`) y `default` (`lambda`). Vale `default` si y solo si `compute_target` es `lambda`. |
+| `_warning` | Raíz del manifiesto | Texto | Advertencia de que un profesional debe revisar el contenido antes de aplicarlo en un entorno productivo (R28.4 de `skills-anteproyecto-compliance`). El Analizador la escribe siempre, como primera clave. El esquema la declara opcional para aceptar manifiestos de la versión 1.0.0. |
+
+**Invariantes.** Además de I-1 e I-2 (arriba), `ManifestBuilder._validate_invariants` comprueba:
+
+```
+Σ summary.pattern_summary
+  == summary.total_endpoints                                                          [I-3]
+
+Σ m.pattern_summary
+  == len(m.endpoints)  ∀m ∈ modules                                                   [I-4]
+```
+
+Un invariante violado lanza `AssertionError`: es un defecto del Analizador y no un dato de entrada inválido.
+
+**Esquema y ejemplo (Plantillas_Referencia).** La carpeta `templates/` del Skill contiene ahora `migration-manifest.schema.json` (JSON Schema que cierra cada objeto con `additionalProperties: false`, fija los dominios cerrados de `compute_target`, `compute_target_rule`, `migration_complexity` y `recommended_pattern`, y expresa que `default` equivale a `lambda` y `capas_simples` a `low`) y `migration-manifest.example.json` (un manifiesto de ejemplo). Los invariantes de suma no se pueden expresar en el esquema y los comprueba el Analizador.
+
+### Determinismo y descubrimiento
+
+- **Marca de tiempo.** `metadata.analyzed_at` es el único dato del manifiesto que depende del reloj. Se fija con la opción `--analyzed-at <fecha ISO 8601>` o con la variable de entorno `SOURCE_DATE_EPOCH` (segundos Unix). La opción tiene prioridad sobre la variable, y sin ninguna de las dos se usa la hora real. Con la marca fijada, el mismo monolito y las mismas opciones producen un manifiesto idéntico byte a byte (esto amplía el principio 5 de «Principios arquitectónicos del script»).
+- **Código de salida 4.** Un valor inválido de `--analyzed-at` o de `SOURCE_DATE_EPOCH` termina con código `4` y un error JSON `INVALID_ANALYZED_AT` a stderr, antes de analizar nada. Se suma a los códigos `0`, `1`, `2` y `3` de la sección «`main()` — Punto de Entrada CLI».
+- **Orden de recorrido.** `BlueprintDiscoverer` recorre los archivos `.py` en orden alfabético por ruta relativa, componente a componente y distinguiendo mayúsculas. Esto corrige un defecto: el orden de `os.walk` depende del sistema de archivos, y en Linux un archivo con `SyntaxError` ajeno a la aplicación podía leerse antes que `app/`. Las advertencias cambiaban según la máquina y la integración continua en Linux fallaba.
+- **Archivo de rutas de un blueprint.** Es el primer archivo, en ese orden, que declara `<bp_var> = Blueprint(...)` y define rutas, o que decora funciones con `@<bp_var>.route(...)`. Si ninguno cumple, es el primero que solo declara el blueprint, y el análisis lo reporta sin endpoints.
+- **Advertencias de sintaxis.** Cada archivo con `SyntaxError` se advierte una sola vez en la búsqueda de blueprints, aunque se busquen varios.
+- **Secuencia de migración.** Se ordena por puntuación de acoplamiento ascendente y, en caso de empate, por nombre de módulo (decisión P-14 de `skills-anteproyecto-compliance`, confirmada por Luis). El desempate evita que la secuencia dependa del orden en que se descubrieron los blueprints.
+- **Ruta del monolito.** `metadata.monolith_path` guarda la ruta tal como se recibió en `--path` y ya no la ruta resuelta, por privacidad (ETI: el manifiesto versionado no publica la ruta local de quien analiza) y por reproducibilidad (el mismo comando escribe el mismo valor en cualquier máquina), y esta frase sustituye las menciones de «ruta absoluta» de este spec (`design.md`, aproximadamente las líneas 67 y 474; `requirements.md`, aproximadamente la 122; `tasks.md`, aproximadamente la 165), que se conservan sin cambios como registro histórico de la versión 1.0.0.
+
+### Restricción de alcance
+
+Cuando el directorio analizado no tiene blueprints (`NO_BLUEPRINTS_FOUND`) o tiene blueprints sin ningún endpoint (`NO_ENDPOINTS_FOUND`), el Analizador termina con código `2` y no escribe ningún manifiesto (R4.4 de `skills-anteproyecto-compliance`). El mensaje de error nombra la restricción «solo monolitos Python con Flask y SQLAlchemy» y la repite en su campo `warnings`. El código `2` de la tabla «Códigos de salida» cubre entonces los dos casos.
+
+El resumen que el Analizador imprime por stderr al terminar incluye, además, una tabla del patrón recomendado por módulo con las columnas `Módulo`, `capas_simples` y `hexagonal` (el número de endpoints de `modules[*].pattern_summary`).
+
+### Enlaces de brecha
+
+`AP-session-flask` no tiene brecha asociada: el detector escribe `gap_ids: []` (`SessionDetector.GAP_IDS = []`). La versión 1.0.0 lo enlazaba con GAP-06, pero en `monolith/serverless_taller/GAP_ANALYSIS.md` GAP-06 es «VPC y Cold Start de ElastiCache» y ninguna de las 14 brechas trata de la sesión de Flask (decisión P-7). Los demás enlaces no cambian.
+
+> **NOTA.** Las menciones de GAP-06 para las sesiones de Flask en este spec quedan sustituidas por esta nota: `design.md` (aproximadamente las líneas 199, 210, 500, 533 y 547), `requirements.md` (aproximadamente 19, 25 y 80) y `tasks.md` (aproximadamente 61 y 64). Se conservan sin cambios como registro histórico de la versión 1.0.0.

@@ -8,6 +8,8 @@ de Sintaxis Abstracta (AST) y produce el archivo migration-manifest.json con:
   - Anti-patrones de migración serverless detectados con sus GAP IDs
   - Recomendación de destino de cómputo AWS por endpoint (Lambda / Fargate / App Runner)
   - Complejidad de migración por endpoint (low / medium / high / very_high)
+  - Patrón de diseño recomendado por endpoint (capas_simples / hexagonal), derivado
+    únicamente de su complejidad de migración
   - Secuencia de migración siguiendo el patrón Strangler Fig
   - Lambda Layers recomendadas derivadas del análisis de dependencias
 
@@ -19,16 +21,39 @@ Principios de diseño:
   - Tolerancia a fallos por archivo: un SyntaxError en un archivo no interrumpe el
     análisis del resto del directorio
   - Salida determinista: el mismo directorio de entrada produce el mismo manifiesto
+    (byte a byte si se fija la marca de tiempo con --analyzed-at o SOURCE_DATE_EPOCH). El
+    recorrido de archivos va en orden alfabético de ruta y la secuencia de migración desempata
+    por nombre de módulo, así que el resultado no depende del orden del sistema de archivos
 
 Uso:
     python analyze_monolith.py --path <ruta_monolito>
     python analyze_monolith.py --path <ruta_monolito> --output <ruta_manifiesto.json>
+    python analyze_monolith.py --path <ruta_monolito> --analyzed-at 2026-01-01T00:00:00+00:00
+
+Marca de tiempo y reproducibilidad (R27.1):
+    metadata.analyzed_at es el único dato del manifiesto que depende del reloj. Para que dos
+    ejecuciones con el mismo monolito y las mismas opciones produzcan archivos idénticos, se
+    fija por una de estas dos vías (gana la primera que exista):
+      1. --analyzed-at <fecha ISO 8601>, por ejemplo 2026-01-01T00:00:00+00:00 o
+         2026-01-01T00:00:00Z. Una fecha sin zona horaria se interpreta como UTC y una con
+         otra zona se convierte a UTC.
+      2. La variable de entorno SOURCE_DATE_EPOCH (segundos Unix, convención de
+         reproducible-builds.org), por ejemplo SOURCE_DATE_EPOCH=1767225600.
+    Sin ninguna de las dos se usa la hora real (UTC). En todos los casos el campo conserva el
+    formato de datetime.isoformat() en UTC (por ejemplo 2026-01-01T00:00:00+00:00). Un valor
+    inválido termina con código 4 antes de analizar nada.
+
+Advertencia de revisión (R28.4):
+    El objeto raíz del manifiesto abre con el campo _warning, que lleva la advertencia de que un
+    profesional debe revisar el contenido antes de aplicarlo en un entorno productivo.
 
 Códigos de salida:
     0 — Análisis completado exitosamente; manifiesto escrito
     1 — El directorio --path no existe
-    2 — No se encontraron blueprints Flask en el directorio
+    2 — No se encontraron blueprints Flask, o ninguno define endpoints (el Skill solo cubre
+        monolitos Python con Flask y SQLAlchemy; no se escribe ningún manifiesto)
     3 — Error de escritura del manifiesto (se intenta fallback a cwd)
+    4 — Valor inválido de --analyzed-at o de SOURCE_DATE_EPOCH
 
 Proyecto: Trabajo de Grado — Maestría en Ingeniería de Software
           Pontificia Universidad Javeriana Cali
@@ -55,11 +80,30 @@ from typing import TypedDict, Optional
 # Constantes globales
 # ---------------------------------------------------------------------------
 
-ANALYZER_VERSION = "1.0.0"
-SKILL_VERSION = "1.0.0"
+ANALYZER_VERSION = "1.1.0"
+SKILL_VERSION = "1.1.0"
 
 # Métodos HTTP válidos según RFC 7231 + PATCH (RFC 5789)
 VALID_HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+
+# Restricción de alcance (R4.4; ETI: documentar restricciones de compatibilidad; ALC-X). Si el
+# directorio analizado no tiene ningún endpoint Flask, el mensaje de error y las advertencias la nombran.
+SCOPE_RESTRICTION = "solo monolitos Python con Flask y SQLAlchemy"
+SCOPE_RESTRICTION_WARNING = (
+    f"Restricción de alcance: este Skill cubre {SCOPE_RESTRICTION}; "
+    "en el directorio analizado no se encontró ningún endpoint Flask."
+)
+
+# Advertencia de revisión profesional (R28.4, D-2, D-18). Es una copia del bloque común que
+# llevan los scripts de los cinco Skills: cada Skill es independiente (no importa código de otro
+# Skill ni de las pruebas) y una prueba comprueba que las copias entre los marcadores coinciden.
+# BEGIN common:professional-review
+PROFESSIONAL_REVIEW_WARNING = (
+    "ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. "
+    "Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de "
+    "IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación."
+)
+# END common:professional-review
 
 
 # ---------------------------------------------------------------------------
@@ -87,7 +131,8 @@ class BlueprintDiscoverer:
          mapeo {bp_variable → url_prefix}.
       2. Recorre recursivamente el directorio del monolito buscando el archivo
          .py que declara cada variable de blueprint como
-         `<bp_var> = Blueprint(...)`.
+         `<bp_var> = Blueprint(...)` y define sus rutas (si el blueprint se declara en
+         otro archivo, el que decora funciones con `@<bp_var>.route(...)`).
 
     Si app/__init__.py no puede parsearse, aplica una heurística de directorio
     como fallback y registra una advertencia en self.warnings.
@@ -99,6 +144,11 @@ class BlueprintDiscoverer:
     def __init__(self, monolith_path: Path) -> None:
         self.monolith_path: Path = monolith_path.resolve()
         self.warnings: list[str] = []
+        # Archivos .py del monolito en orden determinista (se calculan una sola vez) y archivos con
+        # SyntaxError ya advertidos: cada blueprint se busca con su propio recorrido y repetiría la
+        # misma advertencia por cada uno.
+        self._python_files: Optional[list[Path]] = None
+        self._syntax_error_files: set[Path] = set()
 
     # ------------------------------------------------------------------
     # Interfaz pública
@@ -216,7 +266,7 @@ class BlueprintDiscoverer:
         Estrategia:
           1. <monolith_path>/app/__init__.py  (caso canónico Flask)
           2. <monolith_path>/__init__.py      (monolito sin subdirectorio app/)
-          3. Primer __init__.py encontrado en subdirectorio llamado 'app'
+          3. Primer __init__.py, en orden alfabético de ruta, de un subdirectorio llamado 'app'
         """
         candidates = [
             self.monolith_path / "app" / "__init__.py",
@@ -227,7 +277,12 @@ class BlueprintDiscoverer:
                 return candidate
 
         # Búsqueda más amplia: cualquier directorio llamado 'app' con __init__.py
-        for py_file in self.monolith_path.rglob("__init__.py"):
+        # rglob entrega las entradas en el orden del sistema de archivos: se ordena para que el
+        # resultado no dependa de él (R27.1).
+        for py_file in sorted(
+            self.monolith_path.rglob("__init__.py"),
+            key=lambda path: path.relative_to(self.monolith_path).parts,
+        ):
             if py_file.parent.name == "app":
                 return py_file
 
@@ -262,19 +317,31 @@ class BlueprintDiscoverer:
 
     def _find_routes_file_for(self, bp_var: str) -> Optional[Path]:
         """
-        Busca recursivamente el archivo .py que contenga la declaración
-        `<bp_var> = Blueprint(...)` a nivel de módulo.
+        Busca recursivamente el archivo .py que contiene las rutas del blueprint `<bp_var>`.
 
         Estrategia principal:
-          Recorrer todos los .py del monolito; para cada uno, parsear el AST
-          y buscar nodos ast.Assign a nivel de módulo donde:
-            - target es ast.Name con id == bp_var
-            - value es ast.Call cuyo func es ast.Name(id='Blueprint') o
-              ast.Attribute(attr='Blueprint')
+          Recorrer todos los .py del monolito; para cada uno, parsear el AST. El archivo de
+          rutas es el primero que cumple una de estas condiciones:
+            a) declara `<bp_var> = Blueprint(...)` a nivel de módulo (nodo ast.Assign cuyo
+               target es ast.Name con id == bp_var y cuyo value es ast.Call a Blueprint) y
+               define alguna ruta (función con un decorador `@<algo>.route(...)`), o
+            b) decora funciones con `@<bp_var>.route(...)`: el blueprint se declara en otro
+               archivo (por ejemplo, el __init__.py del paquete) y este lo importa.
+          Si ninguno las cumple se devuelve el primero que solo declara el blueprint (existe,
+          pero sin rutas: el análisis lo reporta sin endpoints), o None si nadie lo declara.
 
         Esta búsqueda es robusta ante convenciones de nombre de variable distintas
         a la del monolito de referencia.
+
+        Orden y advertencias (R27.1, R1.5):
+          - Los archivos se recorren en el orden determinista de _iter_python_files, de modo que
+            la búsqueda no depende del orden en que el sistema de archivos entrega los directorios.
+          - La búsqueda termina al hallar el archivo de rutas: un archivo con SyntaxError que
+            ocupa un lugar posterior no se lee. Uno que se lee antes (puede contener el
+            blueprint) se omite sin interrumpir el análisis y se advierte UNA sola vez, aunque
+            se busquen varios blueprints.
         """
+        declaring_file: Optional[Path] = None
         for py_file in self._iter_python_files():
             source = self._read_file_safe(py_file)
             if source is None:
@@ -282,16 +349,48 @@ class BlueprintDiscoverer:
             try:
                 tree = ast.parse(source, filename=str(py_file))
             except SyntaxError as exc:
-                self.warnings.append(
-                    f"BlueprintDiscoverer: SyntaxError en '{py_file}': {exc}. "
-                    "Se omite el archivo en la búsqueda de routes."
-                )
+                if py_file not in self._syntax_error_files:
+                    self._syntax_error_files.add(py_file)
+                    self.warnings.append(
+                        f"BlueprintDiscoverer: SyntaxError en '{py_file}': {exc}. "
+                        "Se omite el archivo en la búsqueda de routes."
+                    )
                 continue
 
-            if self._file_declares_bp_var(tree, bp_var):
+            declares = self._file_declares_bp_var(tree, bp_var)
+            if self._file_defines_routes_for(tree, bp_var, declares):
                 return py_file.resolve()
+            if declares and declaring_file is None:
+                declaring_file = py_file.resolve()
 
-        return None
+        return declaring_file
+
+    @staticmethod
+    def _file_defines_routes_for(tree: ast.Module, bp_var: str, declares: bool) -> bool:
+        """
+        Verifica si el módulo contiene las rutas del blueprint `<bp_var>`.
+
+        `declares` indica si el módulo declara `<bp_var> = Blueprint(...)`. En ese caso basta
+        una función con un decorador `@<algo>.route(...)` (las rutas pueden usar otro nombre
+        de variable, como `bp`). Si el módulo no lo declara, solo cuenta un decorador
+        `@<bp_var>.route(...)`, es decir, el blueprint importado desde otro archivo.
+        """
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            for decorator in node.decorator_list:
+                if not (
+                    isinstance(decorator, ast.Call)
+                    and isinstance(decorator.func, ast.Attribute)
+                    and decorator.func.attr == "route"
+                ):
+                    continue
+                if declares:
+                    return True
+                receiver = decorator.func.value
+                if isinstance(receiver, ast.Name) and receiver.id == bp_var:
+                    return True
+        return False
 
     @staticmethod
     def _file_declares_bp_var(tree: ast.Module, bp_var: str) -> bool:
@@ -397,19 +496,31 @@ class BlueprintDiscoverer:
 
     def _iter_python_files(self):
         """
-        Genera todos los archivos .py del directorio del monolito de forma
-        recursiva, excluyendo directorios de entorno virtual y caché.
+        Devuelve todos los archivos .py del directorio del monolito, de forma recursiva y
+        excluyendo directorios de entorno virtual y caché, en un orden determinista: alfabético
+        por ruta relativa, componente a componente y distinguiendo mayúsculas (igual en todos los
+        sistemas operativos).
+
+        os.walk entrega directorios y archivos en el orden del sistema de archivos, que en Linux
+        es arbitrario. Si la búsqueda de un blueprint dependiera de ese orden, un archivo con
+        SyntaxError ajeno a la aplicación (por ejemplo, el código serverless ya generado) podría
+        leerse antes que app/ y producir advertencias distintas según la máquina (R27.1, R1.5).
+        Por eso se ordena el RESULTADO del recorrido y no los directorios que cede os.walk. La
+        lista se calcula una sola vez por instancia.
         """
-        SKIP_DIRS = {
-            "__pycache__", ".git", ".venv", "venv", "env",
-            "node_modules", ".tox", "dist", "build", ".mypy_cache",
-        }
-        for root, dirs, files in os.walk(self.monolith_path):
-            # Excluir directorios que no forman parte del código fuente
-            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-            for filename in files:
-                if filename.endswith(".py"):
-                    yield Path(root) / filename
+        if self._python_files is None:
+            SKIP_DIRS = {
+                "__pycache__", ".git", ".venv", "venv", "env",
+                "node_modules", ".tox", "dist", "build", ".mypy_cache",
+            }
+            found: list[Path] = []
+            for root, dirs, files in os.walk(self.monolith_path):
+                # Excluir directorios que no forman parte del código fuente
+                dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+                found.extend(Path(root) / name for name in files if name.endswith(".py"))
+            found.sort(key=lambda path: path.relative_to(self.monolith_path).parts)
+            self._python_files = found
+        return iter(self._python_files)
 
     def _read_file_safe(self, path: Path) -> Optional[str]:
         """
@@ -1015,7 +1126,11 @@ class StrftimeDetector:
 
 class SessionDetector:
     """
-    Detecta el anti-patrón AP-session-flask (GAP-06).
+    Detecta el anti-patrón AP-session-flask.
+
+    No tiene brecha asociada en la Matriz_Brechas (docs/MATRIZ_BRECHAS.json, anti_pattern_links;
+    decisión P-7): ninguna de las 14 brechas de GAP_ANALYSIS.md trata de la sesión de Flask
+    (GAP-06 es "VPC y cold start de ElastiCache"), de modo que GAP_IDS es vacío.
 
     Busca en el cuerpo de una función de ruta el uso del objeto session de Flask,
     un mecanismo de estado del lado del servidor incompatible con el modelo
@@ -1042,7 +1157,7 @@ class SessionDetector:
     """
 
     CODE = "AP-session-flask"
-    GAP_IDS = ["GAP-06"]
+    GAP_IDS: list = []
     SEVERITY = "medium"
     DESCRIPTION = (
         "Uso de session[...] de Flask como mecanismo de autenticación complementario al JWT. "
@@ -1846,10 +1961,59 @@ class ComplexityScorer:
         return body_lines >= 5
 
 
+class PatternRecommender:
+    """
+    Recomienda un Patrón_Diseño ("capas_simples" | "hexagonal") por endpoint a partir de su
+    migration_complexity (C01.2, R3.1 y R3.2; MAR sec. 4.1: capas simples para endpoints CRUD,
+    puertos y adaptadores, es decir arquitectura hexagonal, para lógica compleja o con varias
+    dependencias externas).
+
+    Regla (decisión P-2 (a)): usa únicamente migration_complexity, porque ComplexityScorer ya
+    asigna "medium" o superior a los endpoints que usan caché, modelos de varios dominios,
+    notificaciones o acceso entre blueprints, que son las dependencias externas que MAR sec. 4.1
+    asocia con puertos y adaptadores.
+
+      low                        -> capas_simples
+      medium, high, very_high    -> hexagonal
+
+    Es una función pura y monótona de la complejidad: la misma complejidad da el mismo patrón
+    (R3.3) y, si un endpoint recibe "hexagonal", todo endpoint con complejidad mayor o igual
+    también (R3.4). Un valor de complejidad desconocido lanza ValueError: nunca se recomienda un
+    patrón por defecto.
+    """
+
+    #: Patrones posibles, en el orden en que aparecen las claves de todo pattern_summary.
+    PATTERNS = ("capas_simples", "hexagonal")
+
+    PATTERN_BY_COMPLEXITY = {
+        "low": "capas_simples",
+        "medium": "hexagonal",
+        "high": "hexagonal",
+        "very_high": "hexagonal",
+    }
+
+    @staticmethod
+    def recommend(migration_complexity: str) -> str:
+        """
+        Retorna "capas_simples" | "hexagonal" según migration_complexity.
+
+        Lanza ValueError si migration_complexity no es "low", "medium", "high" ni "very_high"
+        (incluidos "", otra capitalización o un valor que no sea texto).
+        """
+        try:
+            return PatternRecommender.PATTERN_BY_COMPLEXITY[migration_complexity]
+        except (KeyError, TypeError):
+            raise ValueError(
+                f"migration_complexity desconocida: {migration_complexity!r}. "
+                f"Valores admitidos: {', '.join(PatternRecommender.PATTERN_BY_COMPLEXITY)}."
+            ) from None
+
+
 class ComputeTargetClassifier:
     """
-    Asigna compute_target ("lambda" | "fargate" | "app_runner") a un endpoint
-    y determina si requires_architectural_transformation=True.
+    Asigna compute_target ("lambda" | "fargate" | "app_runner") a un endpoint,
+    determina si requires_architectural_transformation=True y registra la regla que
+    produjo la asignación (compute_target_rule, C01.3, R2.4).
 
     Árbol de decisión (según especificación):
       - fargate: El cuerpo contiene loops sobre colecciones no paginadas de tamaño
@@ -1857,6 +2021,20 @@ class ComputeTargetClassifier:
       - app_runner: El módulo expone ÚNICAMENTE endpoints HTTP de lectura pública
                     (sin JWT), sin operaciones de escritura ni efectos secundarios.
       - lambda (por defecto): Todos los demás casos.
+
+    Precedencia de las reglas: se evalúan en este orden y la primera que se cumple decide
+    el destino. `classify_with_rule` devuelve su nombre (dominio cerrado de
+    `compute_target_rule` en migration-manifest.schema.json):
+
+      1. unbounded-loop          -> fargate      (bucle sin paginar, `_has_unbounded_loops`)
+      2. temp-filesystem-state   -> fargate      (estado temporal en disco,
+                                                  `_requires_temp_filesystem_state`)
+      3. readonly-public-module  -> app_runner   (`_is_readonly_public_module`: todo el
+                                                  módulo es GET público y sin efectos
+                                                  secundarios, `_has_side_effects`)
+      4. default                 -> lambda       (cualquier otro caso)
+
+    La regla es "default" si y solo si el destino es "lambda" (lo exige el esquema).
 
     Transformación arquitectural:
       - Si compute_target == "lambda" Y tiene AP-local-filesystem, entonces
@@ -1884,19 +2062,40 @@ class ComputeTargetClassifier:
 
         Retorna:
           - tuple (str, bool): (compute_target, requires_architectural_transformation)
+
+        Delega en classify_with_rule y descarta la regla; conserva su firma y su resultado.
+        """
+        compute_target, requires_transformation, _rule = ComputeTargetClassifier.classify_with_rule(
+            endpoint, anti_patterns, all_endpoints_in_module
+        )
+        return (compute_target, requires_transformation)
+
+    @staticmethod
+    def classify_with_rule(
+        endpoint: "EndpointNode",
+        anti_patterns: list[AntiPatternMatch],
+        all_endpoints_in_module: list["EndpointNode"]
+    ) -> tuple[str, bool, str]:
+        """
+        Retorna (compute_target, requires_architectural_transformation, rule).
+
+        Mismos parámetros que classify. `rule` es la regla que produjo la asignación y
+        pertenece a {"unbounded-loop", "temp-filesystem-state", "readonly-public-module",
+        "default"}; es "default" si y solo si compute_target == "lambda" (R2.4).
+        La precedencia está en el docstring de la clase.
         """
         func_node = endpoint.func_node
         ap_codes = {ap.code for ap in anti_patterns}
 
         # Regla Fargate: loops sobre colecciones no paginadas O estado temporal en filesystem
         if ComputeTargetClassifier._has_unbounded_loops(func_node):
-            return ("fargate", False)
+            return ("fargate", False, "unbounded-loop")
         if ComputeTargetClassifier._requires_temp_filesystem_state(func_node, ap_codes):
-            return ("fargate", False)
+            return ("fargate", False, "temp-filesystem-state")
 
         # Regla App Runner: módulo con ÚNICAMENTE endpoints GET públicos sin efectos secundarios
         if ComputeTargetClassifier._is_readonly_public_module(all_endpoints_in_module):
-            return ("app_runner", False)
+            return ("app_runner", False, "readonly-public-module")
 
         # Regla por defecto: Lambda
         compute_target = "lambda"
@@ -1904,7 +2103,7 @@ class ComputeTargetClassifier:
         # Transformación arquitectural: Lambda + AP-local-filesystem
         requires_transformation = "AP-local-filesystem" in ap_codes
 
-        return (compute_target, requires_transformation)
+        return (compute_target, requires_transformation, "default")
 
     # ------------------------------------------------------------------
     # Helpers para clasificación
@@ -1979,7 +2178,11 @@ class ComputeTargetClassifier:
         Devuelve True si el módulo cumple las condiciones de App Runner:
           - TODOS los endpoints son GET (lectura)
           - NINGUNO requiere autenticación (auth_required=False)
-          - Ninguna operación de escritura ni efectos secundarios
+          - NINGUNO tiene efectos secundarios (_has_side_effects)
+
+        La regla es por módulo (limitación L2): un solo endpoint que no sea GET, que exija
+        JWT o rol admin, o que tenga efectos secundarios (aunque sea un GET público) saca
+        a TODO el módulo de App Runner.
 
         En el monolito de referencia, ningún módulo cumple esta condición:
           - servicios tiene GET públicos pero también tiene endpoints autenticados
@@ -1995,8 +2198,77 @@ class ComputeTargetClassifier:
             # Si requiere autenticación, no es público
             if ep.auth_required or ep.admin_required:
                 return False
+            # Un GET público que escribe (base de datos o caché) tampoco es de solo lectura
+            if ComputeTargetClassifier._has_side_effects(ep.func_node):
+                return False
 
         return True
+
+    #: Métodos que confirman o vuelcan una transacción: efecto con cualquier receptor.
+    _TRANSACTION_METHODS = frozenset({"commit", "flush"})
+    #: Métodos de escritura sobre una sesión de base de datos (db.session.add(...), etc.).
+    _SESSION_WRITE_METHODS = frozenset({"add", "merge", "delete"})
+    #: Métodos de escritura sobre un objeto de caché (cache_service.set(...), etc.).
+    _CACHE_WRITE_METHODS = frozenset({"set", "delete", "clear"})
+
+    @staticmethod
+    def _has_side_effects(func_node: ast.FunctionDef) -> bool:
+        """
+        Detecta efectos secundarios en el cuerpo de un endpoint (regla de App Runner, R2.3).
+
+        Criterio (heurístico, por nombre; el código nunca se ejecuta):
+          - Llamadas a .commit() o .flush() sobre cualquier receptor.
+          - Llamadas a .add(), .merge() o .delete() cuyo receptor es una sesión de base de
+            datos, es decir, una cadena de acceso con un nombre que termina en "session"
+            (db.session, session, db_session, self.session).
+          - Llamadas a .set(), .delete() o .clear() cuyo receptor es un objeto de caché, es
+            decir, una cadena de acceso con un nombre que contiene "cache"
+            (cache_service, cache, current_app.cache).
+
+        Las lecturas no cuentan: db.session.query(...), Model.query.get(...) y
+        cache_service.get(...) no son efectos. Tampoco se confunden con escrituras
+        .add() o .delete() sobre otros objetos (por ejemplo, set().add()).
+
+        Límites conocidos: no sigue alias (s = db.session; s.add(...)), ni reconoce otras
+        escrituras (Model.query.delete(), .update(), db.session.execute(insert(...)),
+        cache_service.invalidar_patron(...), escritura de archivos).
+        """
+        for node in ast.walk(func_node):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+                continue
+            method = node.func.attr
+            if method in ComputeTargetClassifier._TRANSACTION_METHODS:
+                return True
+            receiver = ComputeTargetClassifier._receiver_names(node.func.value)
+            if (method in ComputeTargetClassifier._SESSION_WRITE_METHODS
+                    and any(name.endswith("session") for name in receiver)):
+                return True
+            if (method in ComputeTargetClassifier._CACHE_WRITE_METHODS
+                    and any("cache" in name for name in receiver)):
+                return True
+        return False
+
+    @staticmethod
+    def _receiver_names(node: ast.AST) -> list[str]:
+        """
+        Nombres, en minúsculas, de la cadena de acceso de un receptor: para
+        db.session.query(X).filter(...) devuelve ["filter", "query", "session", "db"].
+        Atraviesa atributos, llamadas y subíndices hasta el nombre raíz.
+        """
+        names: list[str] = []
+        while True:
+            if isinstance(node, ast.Attribute):
+                names.append(node.attr.lower())
+                node = node.value
+            elif isinstance(node, ast.Call):
+                node = node.func
+            elif isinstance(node, ast.Subscript):
+                node = node.value
+            elif isinstance(node, ast.Name):
+                names.append(node.id.lower())
+                return names
+            else:
+                return names
 
 
 # de precedencia estrictamente ordenadas:
@@ -2027,11 +2299,12 @@ class ManifestBuilder:
       - Derivar lambda_layers recomendadas
       - Generar migration_sequence (5 fases ordenadas por acoplamiento)
       - Ensamblar metadata, summary, y modules
-      - Garantizar invariantes del manifiesto (I-1, I-2)
+      - Garantizar invariantes del manifiesto (I-1 a I-4)
       - Serializar como JSON con tipos primitivos y escribir a disco
 
     El manifiesto sigue la estructura:
       {
+        "_warning": "ADVERTENCIA DE REVISIÓN PROFESIONAL: ...",
         "metadata": {...},
         "summary": {...},
         "modules": [...],
@@ -2048,16 +2321,24 @@ class ManifestBuilder:
         analysis_by_module: dict[str, ModuleAnalysisResult],
         all_warnings: list[str],
         service_analyses: Optional[list[dict]] = None,
+        analyzed_at: Optional[str] = None,
+        monolith_path_as_received: Optional[str] = None,
     ):
         """
         Parámetros:
-          - monolith_path: Path absoluta del monolito analizado
+          - monolith_path: Path del monolito analizado; se resuelve y es la que se escanea
           - blueprints: Dict {bp_variable: BlueprintInfo}
           - endpoints_by_module: Dict {module_name: [EndpointNode]}
           - analysis_by_module: Dict {module_name: ModuleAnalysisResult}
           - all_warnings: Lista acumulada de advertencias de todos los componentes
           - service_analyses: Lista de {"name", "file", "anti_patterns": [AntiPatternMatch]}
             con los módulos de servicio analizados (opcional)
+          - analyzed_at: valor ISO 8601 UTC de metadata.analyzed_at (opcional); si es None se
+            usa la hora real
+          - monolith_path_as_received: cadena exacta recibida en --path (opcional). Es lo que se
+            escribe en metadata.monolith_path, sin resolver ni normalizar, para que el manifiesto
+            no publique la ruta local de quien analiza. Si es None o vacía se escribe la ruta
+            resuelta (comportamiento anterior)
         """
         self.monolith_path = monolith_path.resolve()
         self.blueprints = blueprints
@@ -2065,6 +2346,8 @@ class ManifestBuilder:
         self.analysis_by_module = analysis_by_module
         self.all_warnings = all_warnings
         self.service_analyses = service_analyses or []
+        self.analyzed_at = analyzed_at
+        self.monolith_path_as_received = monolith_path_as_received
 
     # ------------------------------------------------------------------
     # Interfaz pública
@@ -2077,6 +2360,7 @@ class ManifestBuilder:
         Retorna un dict serializable como JSON (sin objetos Path, datetime, ni AST).
         """
         manifest = {
+            "_warning": PROFESSIONAL_REVIEW_WARNING,
             "metadata": self._build_metadata(),
             "summary": {},  # Se completa después de construir modules
             "modules": self._build_modules(),
@@ -2141,8 +2425,9 @@ class ManifestBuilder:
         Construye la sección metadata del manifiesto.
 
         Campos:
-          - analyzed_at: timestamp ISO 8601 UTC
-          - monolith_path: ruta absoluta como string
+          - analyzed_at: timestamp ISO 8601 UTC (el fijado con --analyzed-at o
+            SOURCE_DATE_EPOCH, o la hora real si no se fijó ninguno)
+          - monolith_path: la cadena recibida en --path, tal cual (no la ruta resuelta)
           - total_endpoints: conteo total
           - analyzer_version: ANALYZER_VERSION
           - skill_version: SKILL_VERSION
@@ -2150,8 +2435,8 @@ class ManifestBuilder:
         """
         total_endpoints = sum(len(eps) for eps in self.endpoints_by_module.values())
         return {
-            "analyzed_at": datetime.now(timezone.utc).isoformat(),
-            "monolith_path": str(self.monolith_path),
+            "analyzed_at": self.analyzed_at or datetime.now(timezone.utc).isoformat(),
+            "monolith_path": self.monolith_path_as_received or str(self.monolith_path),
             "total_endpoints": total_endpoints,
             "analyzer_version": ANALYZER_VERSION,
             "skill_version": SKILL_VERSION,
@@ -2193,6 +2478,8 @@ class ManifestBuilder:
           - requires_transformation: cuenta endpoints con requires_architectural_transformation == true
           - critical_blockers: cuenta endpoints con al menos un anti-patrón de severity "critical"
           - anti_pattern_summary: dict {code: count} de todos los anti-patrones detectados
+          - pattern_summary: dict {capas_simples: n, hexagonal: m} con los endpoints por
+            Patrón_Diseño; las dos claves están siempre presentes y suman total_endpoints
         """
         total_endpoints = sum(len(m["endpoints"]) for m in modules)
         lambda_candidates = 0
@@ -2230,7 +2517,21 @@ class ManifestBuilder:
             "requires_transformation": requires_transformation,
             "critical_blockers": critical_blockers,
             "anti_pattern_summary": anti_pattern_counts,
+            "pattern_summary": self._count_patterns(
+                ep["recommended_pattern"] for module in modules for ep in module["endpoints"]
+            ),
         }
+
+    @staticmethod
+    def _count_patterns(patterns) -> dict[str, int]:
+        """
+        Cuenta endpoints por Patrón_Diseño. Las dos claves (capas_simples y hexagonal)
+        están siempre presentes, también con valor 0, y en ese orden.
+        """
+        counts = {pattern: 0 for pattern in PatternRecommender.PATTERNS}
+        for pattern in patterns:
+            counts[pattern] += 1
+        return counts
 
     def _build_modules(self) -> list[dict]:
         """
@@ -2242,7 +2543,9 @@ class ManifestBuilder:
           - cohesion: "high" | "medium" | "low"
           - isolation: "high" | "medium" | "low"
           - cross_blueprint_imports: lista de dependencias "A → B"
-          - endpoints: lista de dicts con todos los campos del endpoint
+          - pattern_summary: endpoints del módulo por Patrón_Diseño (suma len(endpoints))
+          - endpoints: lista de dicts con todos los campos del endpoint, incluidos
+            compute_target_rule (regla que produjo el destino) y recommended_pattern
         """
         modules = []
         for module_name, endpoints in self.endpoints_by_module.items():
@@ -2272,8 +2575,9 @@ class ManifestBuilder:
 
                 # Calcular complexity y compute_target usando los clasificadores
                 complexity = ComplexityScorer.score(ep, all_aps)
-                compute_target, requires_transformation = ComputeTargetClassifier.classify(
-                    ep, all_aps, endpoints
+                recommended_pattern = PatternRecommender.recommend(complexity)
+                compute_target, requires_transformation, compute_target_rule = (
+                    ComputeTargetClassifier.classify_with_rule(ep, all_aps, endpoints)
                 )
 
                 endpoint_dicts.append({
@@ -2283,7 +2587,9 @@ class ManifestBuilder:
                     "auth_required": ep.auth_required,
                     "admin_required": ep.admin_required,
                     "compute_target": compute_target,
+                    "compute_target_rule": compute_target_rule,
                     "migration_complexity": complexity,
+                    "recommended_pattern": recommended_pattern,
                     "requires_architectural_transformation": requires_transformation,
                     "anti_patterns": [
                         {
@@ -2303,6 +2609,9 @@ class ManifestBuilder:
                 "cohesion": analysis.cohesion,
                 "isolation": analysis.isolation,
                 "cross_blueprint_imports": analysis.cross_blueprint_imports,
+                "pattern_summary": self._count_patterns(
+                    ep["recommended_pattern"] for ep in endpoint_dicts
+                ),
                 "endpoints": endpoint_dicts,
             })
 
@@ -2361,6 +2670,12 @@ class ManifestBuilder:
         """
         Genera la secuencia de migración en 5 fases ordenadas por acoplamiento.
 
+        Criterio de orden (decisión P-14): puntuación de acoplamiento ascendente, con el módulo
+        de menor puntuación primero; si dos módulos empatan, por nombre de módulo en orden
+        alfabético. El desempate hace que la secuencia no dependa del orden en que se descubrieron
+        los blueprints (H-11, R1.5). Es la lectura que el Skill hace de "de menor a mayor
+        complejidad" (FAS-3).
+
         Para el monolito de referencia:
           Fase 1: servicios (menor acoplamiento, endpoints públicos)
           Fase 2: auth (establece autorizador Lambda compartido)
@@ -2398,8 +2713,9 @@ class ManifestBuilder:
 
             module_scores.append((module_name, coupling_score, analysis))
 
-        # Ordenar por coupling_score ascendente
-        module_scores.sort(key=lambda x: x[1])
+        # Ordenar por coupling_score ascendente y, en empate, por nombre de módulo: sin la clave
+        # secundaria los empatados quedarían en el orden de descubrimiento de los blueprints.
+        module_scores.sort(key=lambda x: (x[1], x[0]))
 
         # Construir la secuencia
         sequence = []
@@ -2437,9 +2753,11 @@ class ManifestBuilder:
 
     def _validate_invariants(self, manifest: dict) -> None:
         """
-        Valida los dos invariantes del manifiesto:
+        Valida los cuatro invariantes del manifiesto:
           I-1: summary.total_endpoints == Σ len(m["endpoints"]) ∀m ∈ modules
           I-2: lambda + fargate + app_runner + requires_transformation == total_endpoints
+          I-3: Σ summary.pattern_summary == summary.total_endpoints
+          I-4: Σ m["pattern_summary"] == len(m["endpoints"]) ∀m ∈ modules
 
         Lanza AssertionError si algún invariante se viola (esto es un bug del analizador).
         """
@@ -2471,6 +2789,21 @@ class ManifestBuilder:
             f"pero total_endpoints={summary['total_endpoints']}"
         )
 
+        # I-3: Los patrones recomendados particionan el total de endpoints
+        pattern_total = sum(summary["pattern_summary"].values())
+        assert pattern_total == summary["total_endpoints"], (
+            f"Invariante I-3 violado: Σ summary.pattern_summary={pattern_total} "
+            f"pero total_endpoints={summary['total_endpoints']}"
+        )
+
+        # I-4: Los patrones recomendados particionan los endpoints de cada módulo
+        for module in modules:
+            module_total = sum(module["pattern_summary"].values())
+            assert module_total == len(module["endpoints"]), (
+                f"Invariante I-4 violado en el módulo '{module['name']}': "
+                f"Σ pattern_summary={module_total} pero len(endpoints)={len(module['endpoints'])}"
+            )
+
 
 
 
@@ -2480,11 +2813,82 @@ class ManifestBuilder:
 
 
 
+# Fecha y hora ISO 8601: AAAA-MM-DD, "T" o espacio, HH:MM[:SS[.ffffff]] y, opcionalmente, "Z" o
+# un desplazamiento ±HH:MM. Se valida la forma antes de llamar a datetime.fromisoformat porque
+# esta función admite formas distintas según la versión de Python (3.9 a 3.12).
+_ISO_8601_DATETIME = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})?$"
+)
+
+
+def _parse_analyzed_at(value: str) -> str:
+    """
+    Normaliza una fecha ISO 8601 al formato de datetime.isoformat() en UTC, el mismo que usa
+    metadata.analyzed_at (por ejemplo "2026-01-01T00:00:00+00:00"). Una fecha sin zona horaria
+    se interpreta como UTC y una con otra zona se convierte a UTC.
+
+    Lanza ValueError con un mensaje claro si el valor no es una fecha ISO 8601 válida.
+    """
+    match = _ISO_8601_DATETIME.match(value.strip())
+    if match is None:
+        raise ValueError(
+            f"--analyzed-at: '{value}' no es una fecha ISO 8601 válida. "
+            "Ejemplos: 2026-01-01T00:00:00+00:00, 2026-01-01T00:00:00Z"
+        )
+    day, clock, fraction, zone = match.groups()
+    if clock.count(":") == 1:
+        clock += ":00"
+    if fraction:
+        clock += "." + fraction.ljust(6, "0")
+    offset = "+00:00" if zone in (None, "Z") else zone
+    try:
+        parsed = datetime.fromisoformat(f"{day}T{clock}{offset}")
+        return parsed.astimezone(timezone.utc).isoformat()
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f"--analyzed-at: '{value}' no es una fecha ISO 8601 válida ({exc}).") from None
+
+
+def _parse_source_date_epoch(value: str) -> str:
+    """
+    Convierte el valor de SOURCE_DATE_EPOCH (segundos Unix, entero no negativo) al formato de
+    datetime.isoformat() en UTC. Lanza ValueError con un mensaje claro si no es válido.
+    """
+    text = value.strip()
+    if re.fullmatch(r"[0-9]+", text) is None:
+        raise ValueError(
+            f"SOURCE_DATE_EPOCH='{value}' no es un entero de segundos Unix. Ejemplo: 1767225600"
+        )
+    try:
+        return datetime.fromtimestamp(int(text), timezone.utc).isoformat()
+    except (ValueError, OverflowError, OSError) as exc:
+        raise ValueError(
+            f"SOURCE_DATE_EPOCH='{value}' está fuera del rango de fechas admitido ({exc})."
+        ) from None
+
+
+def _resolve_analyzed_at(cli_value: Optional[str], environ=None) -> Optional[str]:
+    """
+    Determina el valor fijo de metadata.analyzed_at. Prioridad: la opción --analyzed-at, luego
+    la variable de entorno SOURCE_DATE_EPOCH (si existe y no está vacía) y, si no hay ninguna,
+    None, que significa "usar la hora real".
+
+    Lanza ValueError si el valor elegido no es válido: un valor inválido nunca se ignora en
+    silencio, porque ocultaría una ejecución que se creía reproducible.
+    """
+    environ = os.environ if environ is None else environ
+    if cli_value is not None:
+        return _parse_analyzed_at(cli_value)
+    epoch = environ.get("SOURCE_DATE_EPOCH", "").strip()
+    if epoch:
+        return _parse_source_date_epoch(epoch)
+    return None
+
+
 def main() -> None:
     """
     Punto de entrada de la interfaz de línea de comandos.
 
-    Parsea los argumentos --path y --output, orquesta la cadena completa de
+    Parsea los argumentos --path, --output y --analyzed-at, orquesta la cadena completa de
     componentes (BlueprintDiscoverer → EndpointExtractor → AntiPatternRegistry
     → ComplexityScorer + ComputeTargetClassifier → ManifestBuilder) y escribe
     el migration-manifest.json resultante.
@@ -2494,6 +2898,7 @@ def main() -> None:
       1 — El directorio --path no existe
       2 — No se encontraron blueprints Flask
       3 — Error de escritura del manifiesto (después de fallback)
+      4 — Valor inválido de --analyzed-at o de SOURCE_DATE_EPOCH
     """
     parser = argparse.ArgumentParser(
         description=(
@@ -2505,6 +2910,8 @@ def main() -> None:
             "Ejemplos:\n"
             "  python analyze_monolith.py --path monolith/\n"
             "  python analyze_monolith.py --path /ruta/monolito --output /ruta/manifiesto.json\n"
+            "  python analyze_monolith.py --path monolith/ --analyzed-at 2026-01-01T00:00:00+00:00\n"
+            "  SOURCE_DATE_EPOCH=1767225600 python analyze_monolith.py --path monolith/\n"
         ),
     )
     parser.add_argument(
@@ -2521,6 +2928,19 @@ def main() -> None:
         help=(
             "Ruta destino del migration-manifest.json. "
             "Por defecto: <path>/migration-manifest.json"
+        ),
+    )
+    parser.add_argument(
+        "--analyzed-at",
+        required=False,
+        metavar="<fecha_iso_8601>",
+        default=None,
+        help=(
+            "Fija metadata.analyzed_at con una fecha ISO 8601 (por ejemplo "
+            "2026-01-01T00:00:00+00:00; sin zona horaria se toma como UTC) para que dos "
+            "ejecuciones sobre el mismo monolito produzcan archivos idénticos. Sin esta opción "
+            "se usa la variable de entorno SOURCE_DATE_EPOCH (segundos Unix) y, si tampoco "
+            "existe, la hora real. Un valor inválido termina con código 4."
         ),
     )
 
@@ -2541,12 +2961,44 @@ def main() -> None:
         sys.exit(1)
 
 
+def _format_pattern_table(modules: list[dict]) -> list[str]:
+    """
+    Líneas de la tabla de Patrón_Diseño recomendado por módulo (R3.7): una fila por módulo con el
+    número de endpoints `capas_simples` y `hexagonal` de `modules[*].pattern_summary`. Es la misma
+    tabla (Módulo | capas_simples | hexagonal) que el SKILL.md instruye al agente a presentar.
+    """
+    patterns = PatternRecommender.PATTERNS
+    header = ["Módulo", *patterns]
+    rows = [[module["name"], *(str(module["pattern_summary"][p]) for p in patterns)] for module in modules]
+    widths = [max(len(row[i]) for row in [header, *rows]) for i in range(len(header))]
+
+    def render(cells: list[str]) -> str:
+        first = cells[0].ljust(widths[0])
+        counts = [cell.rjust(width) for cell, width in zip(cells[1:], widths[1:])]
+        return "  " + " | ".join([first, *counts])
+
+    separator = "  " + "-+-".join("-" * width for width in widths)
+    return [render(header), separator, *(render(row) for row in rows)]
+
+
 def _run_analysis(args) -> None:
     """
     Ejecuta la cadena completa de análisis. Separada de main() para facilitar testing.
 
     Lanza SystemExit con código apropiado en caso de error fatal.
     """
+    # === Paso 0: Resolver la marca de tiempo del análisis (R27.1) ===
+    # Se valida antes de analizar nada: un valor inválido no se ignora, termina con código 4.
+    try:
+        analyzed_at = _resolve_analyzed_at(getattr(args, "analyzed_at", None))
+    except ValueError as exc:
+        error_msg = {
+            "error": "INVALID_ANALYZED_AT",
+            "message": str(exc),
+        }
+        print(json.dumps(error_msg, indent=2, ensure_ascii=False), file=sys.stderr)
+        sys.exit(4)
+
     # === Paso 1: Validar que el directorio existe ===
     monolith_path = Path(args.path).resolve()
     if not monolith_path.exists():
@@ -2577,9 +3029,10 @@ def _run_analysis(args) -> None:
             "error": "NO_BLUEPRINTS_FOUND",
             "message": (
                 f"No se encontraron blueprints Flask en '{monolith_path}'. "
-                "Verifica que el directorio contenga un proyecto Flask con blueprints."
+                "Verifica que el directorio contenga un proyecto Flask con blueprints. "
+                f"{SCOPE_RESTRICTION_WARNING}"
             ),
-            "warnings": discoverer.warnings,
+            "warnings": discoverer.warnings + [SCOPE_RESTRICTION_WARNING],
         }
         print(json.dumps(error_msg, indent=2), file=sys.stderr)
         sys.exit(2)
@@ -2605,6 +3058,20 @@ def _run_analysis(args) -> None:
 
     total_endpoints = sum(len(eps) for eps in endpoints_by_module.values())
     print(f"  Total: {total_endpoints} endpoint(s) extraídos", file=sys.stderr)
+
+    # Blueprints sin ningún endpoint (R4.4): tampoco hay nada que migrar. Mismo código de salida
+    # que la ausencia de blueprints, y tampoco se escribe un manifiesto.
+    if total_endpoints == 0:
+        error_msg = {
+            "error": "NO_ENDPOINTS_FOUND",
+            "message": (
+                f"Se encontraron {len(blueprints)} blueprint(s) Flask en '{monolith_path}', "
+                f"pero ninguno define endpoints. {SCOPE_RESTRICTION_WARNING}"
+            ),
+            "warnings": all_warnings + [SCOPE_RESTRICTION_WARNING],
+        }
+        print(json.dumps(error_msg, indent=2), file=sys.stderr)
+        sys.exit(2)
 
     # === Paso 4: Analizar anti-patrones por módulo ===
     print("🔬 Analizando anti-patrones...", file=sys.stderr)
@@ -2696,6 +3163,9 @@ def _run_analysis(args) -> None:
         analysis_by_module=analysis_by_module,
         all_warnings=all_warnings,
         service_analyses=service_analyses,
+        analyzed_at=analyzed_at,
+        # monolith_path se resuelve solo para escanear; el manifiesto guarda args.path tal cual.
+        monolith_path_as_received=args.path,
     )
 
     manifest = builder.build()
@@ -2725,6 +3195,10 @@ def _run_analysis(args) -> None:
         print("\nAnti-patrones detectados:", file=sys.stderr)
         for code, count in summary['anti_pattern_summary'].items():
             print(f"  • {code}: {count}", file=sys.stderr)
+
+    print("\nPatrón de diseño recomendado por módulo:", file=sys.stderr)
+    for line in _format_pattern_table(manifest["modules"]):
+        print(line, file=sys.stderr)
 
     if all_warnings:
         print(f"\n⚠ {len(all_warnings)} advertencia(s) — ver metadata.warnings en el manifiesto", file=sys.stderr)

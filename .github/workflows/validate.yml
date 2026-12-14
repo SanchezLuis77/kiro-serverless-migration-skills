@@ -69,7 +69,7 @@ jobs:
         fresh = json.load(open('/tmp/fresh-manifest.json', encoding='utf-8'))
         kept = json.load(open('monolith/migration-manifest.json', encoding='utf-8'))
         for doc in (fresh, kept):
-            doc.pop('metadata', None)   # fecha y ruta absoluta cambian en cada ejecución
+            doc.pop('metadata', None)   # la fecha cambia en cada ejecución
         assert fresh == kept, 'monolith/migration-manifest.json está desactualizado: regenéralo con el Skill 01'
         print('manifest up to date')
         PY

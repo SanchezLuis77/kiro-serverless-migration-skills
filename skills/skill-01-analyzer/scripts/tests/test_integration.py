@@ -105,8 +105,8 @@ def test_full_analysis_reference_monolith(monolith_path, analyzer_script, temp_o
     # === Validate metadata ===
     metadata = manifest["metadata"]
     assert metadata["total_endpoints"] == 29
-    assert metadata["analyzer_version"] == "1.0.0"
-    assert metadata["skill_version"] == "1.0.0"
+    assert metadata["analyzer_version"] == "1.1.0"
+    assert metadata["skill_version"] == "1.1.0"
     assert "analyzed_at" in metadata
     assert isinstance(metadata["warnings"], list)
     
