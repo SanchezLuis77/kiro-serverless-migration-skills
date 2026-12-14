@@ -130,8 +130,31 @@ SKILL_01 = SkillEntry(
     spec_folder="skill-01-analyzer",
 )
 
+#: Skill 02 (tarea 7.11, rojo transversal). Recibe el manifiesto y el monolito y escribe bajo `{out}` el
+#: contrato de salida de `design.md` (sección "Skill 02"): 12 rutas fijas y un módulo por archivo de modelos.
+#: Las 12 rutas fijas son `template-vpc.yaml`, `template-rds.yaml`, `template-ssm.yaml`,
+#: `DEPLOYMENT_GUIDE.md`, `sql-portability-report.json`, `db-layer/models/__init__.py`,
+#: `db-layer/models/base.py`, `db-layer/connection.py`, `alembic/alembic.ini`, `alembic/env.py`,
+#: `alembic/script.py.mako` y `alembic/versions/0001_initial.py`; el módulo por archivo de modelos es
+#: `db-layer/models/<modulo>.py`. `SkillEntry` no declara las rutas esperadas: la Property 8 compara lo que
+#: dice `SKILL.md` con lo que el script crea.
+#:
+#: Las opciones `--db-name` y `--vpc-cidr` se omiten: sus valores por defecto son constantes del script,
+#: de modo que dos ejecuciones usan las mismas opciones (R27.1). A diferencia del Skill 01, el Skill 02
+#: genera IaC (plantillas SAM), de modo que aplica `test_reference_templates.py` completo: cada tipo de
+#: artefacto (`template-vpc`, `template-rds`, `template-ssm`) lleva su `<tipo>.reference.yaml`, que cubre a
+#: `<tipo>.yaml` y a `<tipo>-<variante>.yaml` de la salida. El script no recibe una opción de fecha fija:
+#: la guía debe llevar la fecha solo en una línea que empiece por `Fecha de generación:` (D-16).
+SKILL_02 = SkillEntry(
+    folder="skill-02-persistence",
+    script="generate_persistence.py",
+    args=("--manifest", "{manifest}", "--monolith", "{monolith}", "--output", "{out}"),
+    templates=("template-vpc.reference.yaml", "template-rds.reference.yaml", "template-ssm.reference.yaml"),
+    spec_folder="skill-02-persistence",
+)
+
 #: Skills que ya tienen puerta de salida. Se llena en la tarea "Registrar el Skill" de cada bloque.
-GATED_SKILLS: List[SkillEntry] = [SKILL_01]
+GATED_SKILLS: List[SkillEntry] = [SKILL_01, SKILL_02]
 
 
 def gated_params() -> list:

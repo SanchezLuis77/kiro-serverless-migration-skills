@@ -1,0 +1,5 @@
+# Las Plantillas_Referencia de cada Skill son la salida del generador (LF, sin BOM) y
+# `test_s02_reference_templates_in_sync.py` las compara byte a byte con ella. Con
+# `core.autocrlf=true` (el valor por defecto de Git para Windows) Git las convertiría a CRLF
+# al sacarlas del repositorio y la comparación fallaría sin que el contenido cambiara.
+skills/*/templates/*.reference.yaml text eol=lf

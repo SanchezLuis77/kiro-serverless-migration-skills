@@ -1,0 +1,172 @@
+# ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 'RDS Aurora Serverless v2 + RDS Proxy - Skill 02'
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: 'taller'
+    Description: 'Nombre del ambiente'
+
+  DBName:
+    Type: String
+    Default: 'taller_db'
+    Description: 'Nombre de la base de datos'
+    AllowedPattern: '[A-Za-z][A-Za-z0-9_]{0,62}'
+    ConstraintDescription: 'Empieza por una letra; solo letras, números y guion bajo (máximo 63 caracteres)'
+
+Resources:
+  # Secreto con las credenciales del usuario master. Lo genera el stack (la contraseña no se
+  # escribe en ningún archivo ni se pasa como parámetro). Sin signos de puntuación: la
+  # contraseña sirve tal cual en una URL de conexión (DATABASE_URL).
+  DBSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${EnvironmentName}-rds-secret'
+      Description: 'Credenciales del usuario master de Aurora, generadas por el stack'
+      GenerateSecretString:
+        SecretStringTemplate: '{"username": "dbadmin"}'
+        GenerateStringKey: 'password'
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  # DB Subnet Group
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: !Sub '${EnvironmentName}-db-subnet-group'
+      DBSubnetGroupDescription: 'Subnet group para RDS Aurora'
+      SubnetIds:
+        - Fn::ImportValue: !Sub '${EnvironmentName}-PrivateSubnet1'
+        - Fn::ImportValue: !Sub '${EnvironmentName}-PrivateSubnet2'
+      Tags:
+        - Key: Name
+          Value: !Sub '${EnvironmentName}-db-subnet-group'
+
+  # Aurora Serverless v2 Cluster
+  # EngineVersion: versión menor 15.x vigente al generar el Skill (misma versión mayor que la
+  # imagen de PostgreSQL de las pruebas). AWS retira versiones menores con el tiempo: revísala
+  # antes de cada despliegue con
+  #   aws rds describe-db-engine-versions --engine aurora-postgresql --engine-version 15.19
+  DBCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-postgresql
+      EngineMode: provisioned
+      EngineVersion: '15.19'
+      DatabaseName: !Ref DBName
+      MasterUsername: !Sub '{{resolve:secretsmanager:${DBSecret}:SecretString:username}}'
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DBSecret}:SecretString:password}}'
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VpcSecurityGroupIds:
+        - Fn::ImportValue: !Sub '${EnvironmentName}-RDSSG'
+      ServerlessV2ScalingConfiguration:
+        MinCapacity: 0.5
+        MaxCapacity: 2
+      BackupRetentionPeriod: 7
+      PreferredBackupWindow: '03:00-04:00'
+      PreferredMaintenanceWindow: 'sun:04:00-sun:05:00'
+      StorageEncrypted: true
+      EnableHttpEndpoint: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${EnvironmentName}-aurora-cluster'
+
+  # Enlaza el secreto con el clúster (agrega host, puerto y motor al JSON del secreto)
+  DBSecretAttachment:
+    Type: AWS::SecretsManager::SecretTargetAttachment
+    Properties:
+      SecretId: !Ref DBSecret
+      TargetId: !Ref DBCluster
+      TargetType: AWS::RDS::DBCluster
+
+  # Aurora Instance (Serverless v2)
+  DBInstance1:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: aurora-postgresql
+      DBClusterIdentifier: !Ref DBCluster
+      DBInstanceClass: db.serverless
+      PubliclyAccessible: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${EnvironmentName}-aurora-instance-1'
+
+  # RDS Proxy
+  DBProxy:
+    Type: AWS::RDS::DBProxy
+    Properties:
+      DBProxyName: !Sub '${EnvironmentName}-rds-proxy'
+      EngineFamily: POSTGRESQL
+      Auth:
+        - AuthScheme: SECRETS
+          SecretArn: !Ref DBSecret
+          IAMAuth: DISABLED
+      RoleArn: !GetAtt DBProxyRole.Arn
+      VpcSubnetIds:
+        - Fn::ImportValue: !Sub '${EnvironmentName}-PrivateSubnet1'
+        - Fn::ImportValue: !Sub '${EnvironmentName}-PrivateSubnet2'
+      VpcSecurityGroupIds:
+        - Fn::ImportValue: !Sub '${EnvironmentName}-RDSSG'
+      RequireTLS: true
+      IdleClientTimeout: 1800
+      Tags:
+        - Key: Name
+          Value: !Sub '${EnvironmentName}-rds-proxy'
+
+  # El destino del proxy se registra cuando el clúster ya tiene su instancia de escritura
+  DBProxyTargetGroup:
+    Type: AWS::RDS::DBProxyTargetGroup
+    DependsOn: DBInstance1
+    Properties:
+      DBProxyName: !Ref DBProxy
+      TargetGroupName: default
+      DBClusterIdentifiers:
+        - !Ref DBCluster
+
+  # IAM Role para RDS Proxy: solo lee el secreto de credenciales
+  DBProxyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: rds.amazonaws.com
+            Action: 'sts:AssumeRole'
+      Policies:
+        - PolicyName: DBProxySecretsAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'secretsmanager:GetSecretValue'
+                Resource: !Ref DBSecret
+
+Outputs:
+  DBClusterEndpoint:
+    Description: 'Aurora Cluster Endpoint'
+    Value: !GetAtt DBCluster.Endpoint.Address
+    Export:
+      Name: !Sub '${EnvironmentName}-DBClusterEndpoint'
+
+  DBProxyEndpoint:
+    Description: 'RDS Proxy Endpoint (usar este en Lambdas)'
+    Value: !GetAtt DBProxy.Endpoint
+    Export:
+      Name: !Sub '${EnvironmentName}-DBProxyEndpoint'
+
+  DBSecretArn:
+    Description: 'ARN del Secret con credenciales'
+    Value: !Ref DBSecret
+    Export:
+      Name: !Sub '${EnvironmentName}-DBSecretArn'
+
+  DBName:
+    Description: 'Nombre de la base de datos'
+    Value: !Ref DBName
+    Export:
+      Name: !Sub '${EnvironmentName}-DBName'
