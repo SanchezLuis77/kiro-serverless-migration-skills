@@ -1,0 +1,119 @@
+# ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.
+#
+# Skill 03 (Strangler Fig): Lambda Authorizer JWT y tabla DynamoDB de revocación de tokens. Se despliega antes que las
+# plantillas del API, que importan su ARN. El código de la función está en ./authorizer/ (ver DEPLOYMENT_GUIDE.md).
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 'Lambda Authorizer para validación JWT - Skill 03'
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: 'taller'
+    Description: 'Nombre del ambiente'
+
+  JWTSecretKey:
+    Type: String
+    NoEcho: true
+    Description: 'JWT secret key (mismo que el monolito Flask)'
+
+  RevocationFailMode:
+    Type: String
+    Default: 'open'
+    AllowedValues:
+      - 'open'
+      - 'closed'
+    Description: 'Modo de falla de la consulta de revocación en DynamoDB. open (por defecto): si DynamoDB falla, un token con firma válida se permite y el fallo se registra (prioriza la disponibilidad: un token revocado sigue aceptado mientras dure la falla). closed: si DynamoDB falla, el token se niega.'
+
+  LogRetentionDays:
+    Type: Number
+    Default: 7
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653]
+    Description: 'Días de retención de los registros del authorizer en CloudWatch Logs'
+
+Globals:
+  Function:
+    Runtime: python3.11
+    # 8 s = peor caso de una consulta a DynamoDB (5 s) + 3 s de margen. La aritmética está en el
+    # comentario «Cliente DynamoDB» de authorizer/lambda_function.py y la comprueba una prueba.
+    Timeout: 8
+    MemorySize: 256
+    Architectures:
+      - x86_64
+
+Resources:
+  # Lambda Authorizer Function
+  AuthorizerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${EnvironmentName}-jwt-authorizer'
+      Description: 'Valida tokens JWT y verifica blacklist en DynamoDB'
+      CodeUri: ./authorizer/
+      Handler: lambda_function.lambda_handler
+      Tracing: Active
+      Environment:
+        Variables:
+          JWT_SECRET_KEY: !Ref JWTSecretKey
+          BLACKLIST_TABLE_NAME: !Ref TokenBlacklistTable
+          REVOCATION_FAIL_MODE: !Ref RevocationFailMode
+          LOG_LEVEL: INFO
+      # Mínimo privilegio (R28.3): el handler solo llama a GetItem sobre esta tabla.
+      # SAM añade por su cuenta la política administrada de ejecución básica de Lambda
+      # (escritura de registros) y, con Tracing: Active, la de escritura de X-Ray.
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: ReadRevocationTable
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource: !GetAtt TokenBlacklistTable.Arn
+      Tags:
+        ManagedBy: 'Skill-03-Strangler'
+
+  # DynamoDB Table para token blacklist
+  TokenBlacklistTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${EnvironmentName}-token-blacklist'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: token_jti
+          AttributeType: S
+      KeySchema:
+        - AttributeName: token_jti
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${EnvironmentName}-token-blacklist'
+        - Key: ManagedBy
+          Value: 'Skill-03-Strangler'
+
+  # CloudWatch Logs
+  AuthorizerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AuthorizerFunction}'
+      RetentionInDays: !Ref LogRetentionDays
+
+Outputs:
+  AuthorizerFunctionArn:
+    Description: 'ARN de la Lambda Authorizer'
+    Value: !GetAtt AuthorizerFunction.Arn
+    Export:
+      Name: !Sub '${EnvironmentName}-AuthorizerFunctionArn'
+
+  TokenBlacklistTableName:
+    Description: 'Nombre de la tabla DynamoDB para blacklist'
+    Value: !Ref TokenBlacklistTable
+    Export:
+      Name: !Sub '${EnvironmentName}-TokenBlacklistTableName'
+
+  TokenBlacklistTableArn:
+    Description: 'ARN de la tabla DynamoDB'
+    Value: !GetAtt TokenBlacklistTable.Arn
+    Export:
+      Name: !Sub '${EnvironmentName}-TokenBlacklistTableArn'

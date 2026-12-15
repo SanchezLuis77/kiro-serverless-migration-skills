@@ -1,0 +1,289 @@
+# ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.
+#
+# Plantilla de ECS Fargate - Skill 03 (Strangler Fig).
+# Despliegue: primero template-vpc.yaml y template-ssm.yaml del Skill 02; los parámetros VPCId,
+# PrivateSubnet1, PrivateSubnet2 y LambdaSG toman los valores de las salidas <entorno>-VPCId,
+# <entorno>-PrivateSubnet1, <entorno>-PrivateSubnet2 y <entorno>-LambdaSG de esa plantilla.
+# ImageUri, ImageRepositoryArn y ContainerPort no tienen valor por defecto: el Skill no construye la imagen.
+# La integración del API Gateway con este servicio no la genera el Skill: los endpoints siguen enrutados
+# al monolito y se enrutan cambiando MonolithURL (un VPC Link puede apuntar al NLB que exporta esta plantilla).
+#
+# Endpoints del manifiesto con compute_target = fargate (2):
+#   - GET /api/clientes/{cliente_id}/historial (módulo clientes, regla unbounded-loop)
+#   - GET /api/reportes/ingresos (módulo reportes, regla unbounded-loop)
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 'ECS Fargate con un NLB interno para los endpoints con compute_target = fargate - Skill 03'
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: 'taller'
+    Description: 'Nombre del ambiente (el mismo de template-vpc.yaml)'
+    AllowedPattern: '[a-zA-Z]([a-zA-Z0-9-]*[a-zA-Z0-9])?'
+    MaxLength: 16
+    ConstraintDescription: 'Letras, numeros y guiones; empieza con una letra, no termina en guion y tiene hasta 16 caracteres'
+
+  ImageUri:
+    Type: String
+    Description: 'URI de la imagen del contenedor en ECR, con etiqueta o digest. Sin valor por defecto: el Skill no construye ni publica la imagen'
+
+  ImageRepositoryArn:
+    Type: String
+    Description: 'ARN del repositorio de ECR que contiene la imagen. El rol de ejecucion solo puede leer ese repositorio. Sin valor por defecto'
+    AllowedPattern: 'arn:aws[a-z-]*:ecr:[a-z0-9-]+:[0-9]{12}:repository/.+'
+    ConstraintDescription: 'El ARN de un repositorio de ECR, por ejemplo arn:aws:ecr:<region>:<cuenta>:repository/<nombre>'
+
+  ContainerPort:
+    Type: Number
+    MinValue: 1
+    MaxValue: 65535
+    Description: 'Puerto en el que escucha el contenedor; el NLB escucha en el mismo puerto. Sin valor por defecto: depende de la imagen'
+
+  DesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 1
+    Description: 'Cantidad de tareas del servicio'
+
+  TaskCpu:
+    Type: String
+    Default: '256'
+    AllowedValues: ['256', '512', '1024', '2048', '4096']
+    Description: 'Unidades de CPU de la tarea Fargate'
+
+  TaskMemory:
+    Type: String
+    Default: '512'
+    AllowedPattern: '[0-9]+'
+    Description: 'Memoria de la tarea Fargate en MiB; debe ser una combinacion valida con TaskCpu'
+
+  LogRetentionInDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [7, 14, 30, 60, 90, 180, 365]
+    Description: 'Dias de retencion del grupo de logs del contenedor'
+
+  VPCId:
+    Type: AWS::EC2::VPC::Id
+    Description: 'Salida <entorno>-VPCId de template-vpc.yaml (Skill 02)'
+
+  VpcCidr:
+    Type: String
+    Default: '10.0.0.0/16'
+    Description: 'CIDR /16 de la VPC; el mismo valor de VpcCidr de template-vpc.yaml. Solo desde este rango se admite trafico hacia el contenedor'
+    AllowedPattern: '(\d{1,3}\.){3}\d{1,3}/16'
+    ConstraintDescription: 'Un CIDR IPv4 /16, por ejemplo 10.0.0.0/16'
+
+  PrivateSubnet1:
+    Type: AWS::EC2::Subnet::Id
+    Description: 'Salida <entorno>-PrivateSubnet1 de template-vpc.yaml (Skill 02)'
+
+  PrivateSubnet2:
+    Type: AWS::EC2::Subnet::Id
+    Description: 'Salida <entorno>-PrivateSubnet2 de template-vpc.yaml (Skill 02)'
+
+  LambdaSG:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: 'Salida <entorno>-LambdaSG de template-vpc.yaml (Skill 02): el grupo con acceso al RDS Proxy'
+
+Resources:
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub '${EnvironmentName}-fargate'
+      Tags:
+        - Key: ManagedBy
+          Value: 'Skill-03-Strangler'
+
+  # Grupo de logs concreto: el rol de ejecucion solo puede escribir en este.
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/ecs/${EnvironmentName}-fargate'
+      RetentionInDays: !Ref LogRetentionInDays
+
+  # Rol de ejecucion (el que usa ECS para arrancar la tarea): solo extraccion de la imagen, escritura de logs y
+  # lectura de los parametros SSM que la tarea recibe en Secrets. Sin politicas administradas.
+  # ecr:GetAuthorizationToken no admite permisos a nivel de recurso (Resource '*'); las demas acciones de ECR
+  # se limitan al repositorio. Los permisos que la aplicacion necesite en ejecucion (por ejemplo leer el secreto
+  # de la base de datos) los agrega el desarrollador en un rol de tarea propio.
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ExecutionAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: EcrAuthorization
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Sid: EcrImagePull
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !Ref ImageRepositoryArn
+              - Sid: LogsWrite
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt LogGroup.Arn
+              - Sid: SsmRead
+                Effect: Allow
+                Action: ssm:GetParameters
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/proxy-endpoint'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/name'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/secret-arn'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/port'
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${EnvironmentName}-fargate'
+      Cpu: !Ref TaskCpu
+      Memory: !Ref TaskMemory
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: app
+          Image: !Ref ImageUri
+          Essential: true
+          PortMappings:
+            - ContainerPort: !Ref ContainerPort
+              Protocol: tcp
+          Environment:
+            - Name: ENVIRONMENT
+              Value: !Ref EnvironmentName
+          # Parametros SSM de template-ssm.yaml (Skill 02). Son referencias a la base de datos, no contrasenas:
+          # DB_SECRET_ARN es el ARN del secreto, no su contenido.
+          Secrets:
+            - Name: DB_PROXY_ENDPOINT
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/proxy-endpoint'
+            - Name: DB_NAME
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/name'
+            - Name: DB_SECRET_ARN
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/secret-arn'
+            - Name: DB_PORT
+              ValueFrom: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/port'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: app
+
+  # LambdaSG (RDS Proxy) no tiene reglas de entrada, de modo que el servicio no recibiria ni las comprobaciones de
+  # salud del NLB. Este grupo admite solo el puerto del contenedor y solo desde la VPC; LambdaSG se conserva para
+  # que el servicio alcance el RDS Proxy.
+  ServiceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: 'Admite trafico TCP del NLB interno hacia el puerto del contenedor'
+      VpcId: !Ref VPCId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: !Ref ContainerPort
+          ToPort: !Ref ContainerPort
+          CidrIp: !Ref VpcCidr
+          Description: 'Trafico y comprobaciones de salud del NLB interno dentro de la VPC'
+      Tags:
+        - Key: Name
+          Value: !Sub '${EnvironmentName}-fargate-sg'
+        - Key: ManagedBy
+          Value: 'Skill-03-Strangler'
+
+  # Balanceador interno propio y minimo: ECS rechaza al crear el servicio un grupo de destino que no esta asociado
+  # a un balanceador. Lo usara un VPC Link del API Gateway; esa integracion no la genera este Skill.
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub '${EnvironmentName}-fargate-nlb'
+      Type: network
+      Scheme: internal
+      Subnets:
+        - !Ref PrivateSubnet1
+        - !Ref PrivateSubnet2
+      Tags:
+        - Key: ManagedBy
+          Value: 'Skill-03-Strangler'
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub '${EnvironmentName}-fargate-tg'
+      Port: !Ref ContainerPort
+      Protocol: TCP
+      TargetType: ip
+      VpcId: !Ref VPCId
+      HealthCheckEnabled: true
+      HealthCheckProtocol: TCP
+      HealthCheckIntervalSeconds: 30
+      Tags:
+        - Key: ManagedBy
+          Value: 'Skill-03-Strangler'
+
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: !Ref ContainerPort
+      Protocol: TCP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: Listener
+    Properties:
+      ServiceName: !Sub '${EnvironmentName}-fargate'
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref TaskDefinition
+      DesiredCount: !Ref DesiredCount
+      LaunchType: FARGATE
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets:
+            - !Ref PrivateSubnet1
+            - !Ref PrivateSubnet2
+          SecurityGroups:
+            - !Ref LambdaSG
+            - !Ref ServiceSecurityGroup
+      LoadBalancers:
+        - ContainerName: app
+          ContainerPort: !Ref ContainerPort
+          TargetGroupArn: !Ref TargetGroup
+
+Outputs:
+  FargateLoadBalancerDns:
+    Description: 'DNS del NLB interno del servicio Fargate'
+    Value: !GetAtt LoadBalancer.DNSName
+    Export:
+      Name: !Sub '${EnvironmentName}-FargateLoadBalancerDns'
+
+  FargateLoadBalancerArn:
+    Description: 'ARN del NLB interno del servicio Fargate (destino de un VPC Link del API Gateway)'
+    Value: !Ref LoadBalancer
+    Export:
+      Name: !Sub '${EnvironmentName}-FargateLoadBalancerArn'

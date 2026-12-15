@@ -740,3 +740,60 @@ def minimal_reference_rows() -> RowSet:
             "id": 1, "orden_id": 1, "servicio_id": 1, "precio_unitario": Decimal("0.01"),
             "created_at": creado}),
     ))
+
+
+# ---------------------------------------------------------------------------
+# jwt_tokens(): tokens emitidos por Flask-JWT-Extended (Propiedad 16, R8; tarea 10.2)
+# ---------------------------------------------------------------------------
+#
+# `jwt_tokens()` entrega `IssuedToken` (definido en `_test_support/monolith_jwt.py`): la cadena que
+# se presenta al authorizer en `.token` y los datos del token real del que parte. Los tokens los
+# emite la biblioteca real Flask-JWT-Extended, en una aplicación Flask mínima configurada como el
+# monolito (`monolith_jwt.py` cita los archivos de los que copia la configuración), de modo que
+# `sub`, `jti` (UUID aleatorio por token), `iat`, `nbf`, `exp`, `type`, `fresh`, `rol` y `email` son
+# los del monolito. Los tipos son los de `monolith_jwt.JWT_TOKEN_KINDS`:
+#
+#   valid, expired, tampered_signature, tampered_payload, alg_none, wrong_key, hs512
+#
+# La generación hace una emisión real por ejemplo; el `jti` cambia en cada emisión, por lo que una
+# prueba no debe depender de un `jti` concreto. Vencimiento y vigencia son de al menos 5 minutos,
+# de modo que el reloj no afecta al resultado. Ningún token sale sin `exp`: el monolito siempre lo
+# escribe (`JWT_ACCESS_TOKEN_EXPIRES`), de modo que el caso queda fuera del generador.
+
+from typing import Optional  # noqa: E402  (el bloque se añade al final sin tocar el encabezado del archivo)
+
+_JWT_ROLES = ("admin", "tecnico")
+_JWT_EMAIL_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+_JWT_MIN_SECONDS = 300
+_JWT_MAX_SECONDS = 7 * 24 * 3600
+
+
+@st.composite
+def _jwt_token(draw, kinds: Sequence[str], secret: str):
+    from _test_support import monolith_jwt
+
+    kind = draw(st.sampled_from(tuple(kinds)))
+    local = draw(st.text(alphabet=_JWT_EMAIL_ALPHABET, min_size=1, max_size=20))
+    return monolith_jwt.issue_jwt(
+        kind,
+        user_id=draw(st.integers(1, 10 ** 6)),
+        role=draw(st.sampled_from(_JWT_ROLES)),
+        email=f"{local}@ejemplo.test",
+        secret=secret,
+        lifetime_seconds=draw(st.integers(_JWT_MIN_SECONDS, _JWT_MAX_SECONDS)),
+        position=draw(st.integers(0, 10 ** 6)),
+    )
+
+
+def jwt_tokens(secret: Optional[str] = None, kinds: Optional[Sequence[str]] = None) -> st.SearchStrategy:
+    """
+    Estrategia de `monolith_jwt.IssuedToken`, uno por ejemplo, emitidos con Flask-JWT-Extended.
+
+    `secret` es la clave configurada en el authorizer (por defecto `monolith_jwt.DEFAULT_JWT_SECRET`);
+    `kinds` limita los tipos (por defecto todos: `monolith_jwt.JWT_TOKEN_KINDS`).
+    """
+    from _test_support import monolith_jwt
+
+    return _jwt_token(
+        tuple(kinds) if kinds is not None else monolith_jwt.JWT_TOKEN_KINDS,
+        secret if secret is not None else monolith_jwt.DEFAULT_JWT_SECRET)

@@ -1,0 +1,193 @@
+# ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.
+#
+# Plantilla de AWS App Runner - Skill 03 (Strangler Fig).
+# Despliegue: primero template-vpc.yaml y template-ssm.yaml del Skill 02; los parámetros PrivateSubnet1,
+# PrivateSubnet2 y LambdaSG toman los valores de las salidas <entorno>-PrivateSubnet1,
+# <entorno>-PrivateSubnet2 y <entorno>-LambdaSG de esa plantilla.
+# ImageUri, ImageRepositoryArn y ContainerPort no tienen valor por defecto: el Skill no construye la imagen.
+# El servicio es público (IsPubliclyAccessible: true) porque App Runner se asigna a módulos de solo lectura públicos.
+# La integración del API Gateway con este servicio no la genera el Skill: los endpoints siguen enrutados
+# al monolito y se enrutan cambiando MonolithURL.
+#
+# Endpoints del manifiesto con compute_target = app_runner (3):
+#   - GET /api/servicios/ (módulo servicios, regla readonly-public-module)
+#   - GET /api/servicios/categorias (módulo servicios, regla readonly-public-module)
+#   - GET /api/servicios/{servicio_id} (módulo servicios, regla readonly-public-module)
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 'AWS App Runner para los endpoints con compute_target = app_runner - Skill 03'
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: 'taller'
+    Description: 'Nombre del ambiente (el mismo de template-vpc.yaml)'
+    AllowedPattern: '[a-zA-Z]([a-zA-Z0-9-]*[a-zA-Z0-9])?'
+    MaxLength: 16
+    ConstraintDescription: 'Letras, numeros y guiones; empieza con una letra, no termina en guion y tiene hasta 16 caracteres'
+
+  ImageUri:
+    Type: String
+    Description: 'URI de la imagen del contenedor en ECR (repositorio privado), con etiqueta o digest. Sin valor por defecto: el Skill no construye ni publica la imagen'
+
+  ImageRepositoryArn:
+    Type: String
+    Description: 'ARN del repositorio de ECR que contiene la imagen. El rol de acceso solo puede leer ese repositorio. Sin valor por defecto'
+    AllowedPattern: 'arn:aws[a-z-]*:ecr:[a-z0-9-]+:[0-9]{12}:repository/.+'
+    ConstraintDescription: 'El ARN de un repositorio de ECR, por ejemplo arn:aws:ecr:<region>:<cuenta>:repository/<nombre>'
+
+  ContainerPort:
+    Type: Number
+    MinValue: 1
+    MaxValue: 65535
+    Description: 'Puerto en el que escucha el contenedor. Sin valor por defecto: depende de la imagen'
+
+  PrivateSubnet1:
+    Type: AWS::EC2::Subnet::Id
+    Description: 'Salida <entorno>-PrivateSubnet1 de template-vpc.yaml (Skill 02)'
+
+  PrivateSubnet2:
+    Type: AWS::EC2::Subnet::Id
+    Description: 'Salida <entorno>-PrivateSubnet2 de template-vpc.yaml (Skill 02)'
+
+  LambdaSG:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: 'Salida <entorno>-LambdaSG de template-vpc.yaml (Skill 02): el grupo con acceso al RDS Proxy'
+
+Resources:
+  # Rol de acceso (lo asume App Runner para extraer la imagen de un ECR privado): solo extraccion de la imagen.
+  # Las cinco acciones de ECR son las de la politica administrada AWSAppRunnerServicePolicyForECRAccess (la que App
+  # Runner indica adjuntar a este rol), escritas aqui como sentencias propias sin adjuntar esa politica. Esta plantilla
+  # limita cuatro de ellas al ARN del repositorio (ImageRepositoryArn), mas estricto que la politica administrada,
+  # que las concede todas con Resource '*'. Solo ecr:GetAuthorizationToken queda en '*': no admite permisos a nivel
+  # de recurso. ecr:DescribeImages es exclusiva de este rol: sin ella App Runner podria no resolver la imagen al
+  # crear el servicio; el rol de ejecucion de Fargate no la necesita. Sin politicas administradas.
+  AccessRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: build.apprunner.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: EcrImagePull
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: EcrAuthorization
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Sid: EcrImagePull
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:DescribeImages
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !Ref ImageRepositoryArn
+
+  # Rol de instancia (lo asume el contenedor en ejecucion): lectura de los parametros SSM que el servicio recibe
+  # en RuntimeEnvironmentSecrets. Excepcion unica al «solo extraccion de imagen, logs y SSM» de R12.5: AWS exige
+  # xray:PutTraceSegments y xray:PutTelemetryRecords en el rol de instancia para que la observabilidad X-Ray
+  # funcione; ninguna de las dos acciones admite permisos a nivel de recurso (Resource '*'). Los permisos que la
+  # aplicacion necesite ademas (por ejemplo leer el secreto de la base de datos) los agrega el desarrollador.
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: tasks.apprunner.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: RuntimeAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: SsmRead
+                Effect: Allow
+                Action: ssm:GetParameters
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/proxy-endpoint'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/name'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/secret-arn'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/port'
+              - Sid: XrayWrite
+                Effect: Allow
+                Action:
+                  - xray:PutTelemetryRecords
+                  - xray:PutTraceSegments
+                Resource: '*'
+
+  Observability:
+    Type: AWS::AppRunner::ObservabilityConfiguration
+    Properties:
+      ObservabilityConfigurationName: !Sub '${EnvironmentName}-app-runner-obs'
+      TraceConfiguration:
+        Vendor: AWSXRAY
+
+  # App Runner no llega a recursos de una VPC privada sin un conector: las consultas del servicio al RDS Proxy
+  # salen por estas subredes y con LambdaSG, el grupo que el RDS Proxy admite.
+  VpcConnector:
+    Type: AWS::AppRunner::VpcConnector
+    Properties:
+      VpcConnectorName: !Sub '${EnvironmentName}-app-runner-vpc'
+      Subnets:
+        - !Ref PrivateSubnet1
+        - !Ref PrivateSubnet2
+      SecurityGroups:
+        - !Ref LambdaSG
+
+  Service:
+    Type: AWS::AppRunner::Service
+    Properties:
+      ServiceName: !Sub '${EnvironmentName}-app-runner'
+      SourceConfiguration:
+        AutoDeploymentsEnabled: false
+        AuthenticationConfiguration:
+          AccessRoleArn: !GetAtt AccessRole.Arn
+        ImageRepository:
+          ImageIdentifier: !Ref ImageUri
+          ImageRepositoryType: ECR
+          ImageConfiguration:
+            Port: !Ref ContainerPort
+            RuntimeEnvironmentVariables:
+              - Name: ENVIRONMENT
+                Value: !Ref EnvironmentName
+            # Parametros SSM de template-ssm.yaml (Skill 02). Son referencias a la base de datos, no contrasenas:
+            # DB_SECRET_ARN es el ARN del secreto, no su contenido.
+            RuntimeEnvironmentSecrets:
+              - Name: DB_PROXY_ENDPOINT
+                Value: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/proxy-endpoint'
+              - Name: DB_NAME
+                Value: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/name'
+              - Name: DB_SECRET_ARN
+                Value: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/secret-arn'
+              - Name: DB_PORT
+                Value: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${EnvironmentName}/db/port'
+      InstanceConfiguration:
+        InstanceRoleArn: !GetAtt InstanceRole.Arn
+      NetworkConfiguration:
+        EgressConfiguration:
+          EgressType: VPC
+          VpcConnectorArn: !GetAtt VpcConnector.VpcConnectorArn
+        IngressConfiguration:
+          IsPubliclyAccessible: true
+      ObservabilityConfiguration:
+        ObservabilityEnabled: true
+        ObservabilityConfigurationArn: !GetAtt Observability.ObservabilityConfigurationArn
+
+Outputs:
+  AppRunnerServiceUrl:
+    Description: 'Dominio por defecto del servicio de App Runner (sin esquema)'
+    Value: !GetAtt Service.ServiceUrl
+
+  AppRunnerServiceArn:
+    Description: 'ARN del servicio de App Runner'
+    Value: !GetAtt Service.ServiceArn

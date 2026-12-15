@@ -153,8 +153,45 @@ SKILL_02 = SkillEntry(
     spec_folder="skill-02-persistence",
 )
 
+#: Skill 03 (tarea 10.14, rojo transversal). Recibe solo el manifiesto (`--manifest`) y escribe bajo `{out}`
+#: (`--output`) el contrato de salida de `design.md` (sección "Skill 03, contrato"): seis rutas fijas
+#: (`template-api-gateway.yaml`, que es la fase 0, `template-authorizer.yaml`, `authorizer/lambda_function.py`,
+#: `authorizer/requirements.txt`, `routing-rules.json` y `DEPLOYMENT_GUIDE.md`), `phases/template-api-phase-<k>.yaml`
+#: para k = 1..N, `rollback/template-api-phase-<k>-without-<modulo>.yaml` para cada par (k, módulo migrado en k) y
+#: `compute/template-fargate.yaml` y `compute/template-app-runner.yaml` solo si el manifiesto tiene endpoints con ese
+#: destino. Para el Monolito_Referencia: N = 5, 15 plantillas de rollback (5 + 4 + 3 + 2 + 1) y ninguna plantilla de
+#: Fargate ni App Runner (26 archivos). `SkillEntry` no declara las rutas esperadas: las fijan las pruebas del Skill
+#: (`test_s03_phases.py`, `test_s03_rollback.py`, `test_s03_compute_templates.py` y `test_s03_cli_and_guide.py`) y la
+#: Property 8 compara lo que dice `SKILL.md` con lo que el script crea.
+#:
+#: Las opciones `--api-stage` y `--monolith-url` se omiten: sus valores por defecto son constantes del script, de modo
+#: que dos ejecuciones usan las mismas opciones (R27.1); `--jwt-secret` está obsoleta y se ignora, y
+#: `--uploads-integration` (por defecto `module`) la añade la tarea 10.19. El script no recibe una opción de fecha
+#: fija: la guía debe llevar la fecha solo en una línea que empiece por `Fecha de generación:` (D-16).
+#:
+#: Como el Skill 03 genera IaC (plantillas SAM), aplica `test_reference_templates.py` completo. Los cinco tipos de
+#: artefacto que fija `design.md` como Plantillas_Referencia del Skill (tarea 10.20) caben en la convención
+#: `<tipo>.reference.yaml`, que cubre a `<tipo>.yaml` y a `<tipo>-<variante>.yaml` en cualquier carpeta de la salida:
+#: `template-api-gateway` (fase 0), `template-api-phase` (cubre `phases/template-api-phase-<k>.yaml` y
+#: `rollback/template-api-phase-<k>-without-<modulo>.yaml`), `template-authorizer`, `template-fargate` y
+#: `template-app-runner` (cubren `compute/template-fargate.yaml` y `compute/template-app-runner.yaml`). No hizo falta
+#: cambiar ninguna prueba transversal.
+SKILL_03 = SkillEntry(
+    folder="skill-03-strangler",
+    script="generate_strangler.py",
+    args=("--manifest", "{manifest}", "--output", "{out}"),
+    templates=(
+        "template-api-gateway.reference.yaml",
+        "template-api-phase.reference.yaml",
+        "template-authorizer.reference.yaml",
+        "template-fargate.reference.yaml",
+        "template-app-runner.reference.yaml",
+    ),
+    spec_folder="skill-03-strangler",
+)
+
 #: Skills que ya tienen puerta de salida. Se llena en la tarea "Registrar el Skill" de cada bloque.
-GATED_SKILLS: List[SkillEntry] = [SKILL_01, SKILL_02]
+GATED_SKILLS: List[SkillEntry] = [SKILL_01, SKILL_02, SKILL_03]
 
 
 def gated_params() -> list:

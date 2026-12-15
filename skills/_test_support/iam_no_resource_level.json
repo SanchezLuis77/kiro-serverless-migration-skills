@@ -20,6 +20,10 @@
       "justification": "Es una acción de lectura Describe de EC2, que no admite permisos a nivel de recurso. La necesita el rol de ejecución de una función Lambda dentro de la VPC (patrón de AWSLambdaVPCAccessExecutionRole)."
     },
     {
+      "action": "ecr:GetAuthorizationToken",
+      "justification": "Devuelve el token con el que el motor de contenedores se autentica en el registro ECR de la cuenta y no se asocia a un repositorio con ARN propio. La politica administrada AmazonECSTaskExecutionRolePolicy la concede con Resource '*'. Las demas acciones de extraccion de imagen (BatchGetImage, GetDownloadUrlForLayer, BatchCheckLayerAvailability) si se limitan al ARN del repositorio en las plantillas generadas."
+    },
+    {
       "action": "xray:PutTelemetryRecords",
       "justification": "El demonio de X-Ray envía su telemetría al servicio. La acción no se asocia a un recurso con ARN propio (la política administrada AWSXRayDaemonWriteAccess la concede con Resource '*')."
     },

@@ -1,0 +1,804 @@
+# ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.
+#
+# Skill 03 (Strangler Fig): plantilla completa del API. Para cambiar de fase se despliega la plantilla de la fase
+# siguiente, o la de rollback, sobre el mismo stack.
+# Módulos migrados a Lambda: ninguno
+# Módulos en el monolito: auth, clientes, servicios, transacciones, reportes
+#
+# Fase 0 de 5: todas las rutas van al monolito; los endpoints públicos del manifiesto (por ejemplo el login)
+# no exigen token y el resto pasa por el authorizer.
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 'API Gateway con VPC Link y NLB hacia el monolito para el patrón Strangler Fig - Skill 03'
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: taller
+    Description: 'Nombre del entorno; debe coincidir con el de los stacks de VPC y del authorizer'
+  ApiStageName:
+    Type: String
+    Default: prod
+    Description: 'Nombre de la etapa de API Gateway'
+  MonolithURL:
+    Type: String
+    Default: http://internal-monolith-nlb.local
+    Description: 'URL del monolito Flask (NLB interno o servicio ECS)'
+  AuthorizerResultTtlInSeconds:
+    Type: Number
+    Default: 300
+    MinValue: 0
+    MaxValue: 3600
+    Description: 'Segundos que API Gateway guarda en caché la decisión del authorizer (0 la desactiva); con un valor mayor que 0, un token revocado se acepta hasta que la caché expire'
+
+Resources:
+  # API y authorizer (la función del authorizer se crea en template-authorizer.yaml y su ARN se importa)
+  RestAPI:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub '${EnvironmentName}-api'
+      Description: 'API Gateway para la migración Strangler Fig'
+      EndpointConfiguration:
+        Types:
+          - REGIONAL
+      Tags:
+        - Key: Name
+          Value: !Sub '${EnvironmentName}-api'
+        - Key: ManagedBy
+          Value: Skill-03-Strangler
+  Authorizer:
+    Type: AWS::ApiGateway::Authorizer
+    Properties:
+      Name: !Sub '${EnvironmentName}-jwt-authorizer'
+      Type: TOKEN
+      AuthorizerUri:
+        Fn::Sub:
+          - 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerArn}/invocations'
+          - AuthorizerArn:
+              Fn::ImportValue: !Sub '${EnvironmentName}-AuthorizerFunctionArn'
+      AuthorizerResultTtlInSeconds: !Ref AuthorizerResultTtlInSeconds
+      IdentitySource: method.request.header.Authorization
+      RestApiId: !Ref RestAPI
+  AuthorizerInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName:
+        Fn::ImportValue: !Sub '${EnvironmentName}-AuthorizerFunctionArn'
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestAPI}/authorizers/${Authorizer}'
+
+  # Acceso privado al monolito: VPC Link y NLB interno (el monolito registra sus destinos en el grupo de destino)
+  VpcLink:
+    Type: AWS::ApiGateway::VpcLink
+    Properties:
+      Name: !Sub '${EnvironmentName}-vpc-link'
+      Description: 'Conexión privada al monolito Flask'
+      TargetArns:
+        - !Ref MonolithNLB
+  MonolithNLB:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub '${EnvironmentName}-monolith-nlb'
+      Type: network
+      Scheme: internal
+      Subnets:
+        - Fn::ImportValue: !Sub '${EnvironmentName}-PrivateSubnet1'
+        - Fn::ImportValue: !Sub '${EnvironmentName}-PrivateSubnet2'
+      Tags:
+        - Key: Name
+          Value: !Sub '${EnvironmentName}-monolith-nlb'
+  # La comprobación de salud HTTP consulta /health: el monolito debe responder en esa ruta (ver la guía)
+  MonolithTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub '${EnvironmentName}-monolith-tg'
+      Port: 5000
+      Protocol: TCP
+      VpcId:
+        Fn::ImportValue: !Sub '${EnvironmentName}-VPCId'
+      HealthCheckEnabled: true
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: '/health'
+      HealthCheckIntervalSeconds: 30
+      TargetType: ip
+  MonolithListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref MonolithTargetGroup
+      LoadBalancerArn: !Ref MonolithNLB
+      Port: 5000
+      Protocol: TCP
+
+  # Rutas del manifiesto: un recurso por segmento
+  ApiResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !GetAtt RestAPI.RootResourceId
+      PathPart: api
+      RestApiId: !Ref RestAPI
+  ApiAuthResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiResource
+      PathPart: auth
+      RestApiId: !Ref RestAPI
+  ApiAuthLoginResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiAuthResource
+      PathPart: login
+      RestApiId: !Ref RestAPI
+  ApiAuthLogoutResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiAuthResource
+      PathPart: logout
+      RestApiId: !Ref RestAPI
+  ApiAuthMeResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiAuthResource
+      PathPart: me
+      RestApiId: !Ref RestAPI
+  ApiAuthPasswordResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiAuthResource
+      PathPart: password
+      RestApiId: !Ref RestAPI
+  ApiAuthRegisterResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiAuthResource
+      PathPart: register
+      RestApiId: !Ref RestAPI
+  ApiClientesResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiResource
+      PathPart: clientes
+      RestApiId: !Ref RestAPI
+  ApiClientesClienteIdResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiClientesResource
+      PathPart: '{cliente_id}'
+      RestApiId: !Ref RestAPI
+  ApiClientesClienteIdHistorialResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiClientesClienteIdResource
+      PathPart: historial
+      RestApiId: !Ref RestAPI
+  ApiReportesResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiResource
+      PathPart: reportes
+      RestApiId: !Ref RestAPI
+  ApiReportesEstadoCacheResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiReportesResource
+      PathPart: estado-cache
+      RestApiId: !Ref RestAPI
+  ApiReportesIngresosResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiReportesResource
+      PathPart: ingresos
+      RestApiId: !Ref RestAPI
+  ApiReportesResumenResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiReportesResource
+      PathPart: resumen
+      RestApiId: !Ref RestAPI
+  ApiReportesServiciosTopResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiReportesResource
+      PathPart: servicios-top
+      RestApiId: !Ref RestAPI
+  ApiReportesTecnicosResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiReportesResource
+      PathPart: tecnicos
+      RestApiId: !Ref RestAPI
+  ApiServiciosResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiResource
+      PathPart: servicios
+      RestApiId: !Ref RestAPI
+  ApiServiciosCategoriasResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiServiciosResource
+      PathPart: categorias
+      RestApiId: !Ref RestAPI
+  ApiServiciosServicioIdResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiServiciosResource
+      PathPart: '{servicio_id}'
+      RestApiId: !Ref RestAPI
+  ApiTransaccionesResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiResource
+      PathPart: transacciones
+      RestApiId: !Ref RestAPI
+  ApiTransaccionesOrdenIdResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiTransaccionesResource
+      PathPart: '{orden_id}'
+      RestApiId: !Ref RestAPI
+  ApiTransaccionesOrdenIdAdjuntoResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiTransaccionesOrdenIdResource
+      PathPart: adjunto
+      RestApiId: !Ref RestAPI
+  ApiTransaccionesOrdenIdEstadoResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !Ref ApiTransaccionesOrdenIdResource
+      PathPart: estado
+      RestApiId: !Ref RestAPI
+
+  # Cualquier otra ruta va al monolito
+  ProxyResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !GetAtt RestAPI.RootResourceId
+      PathPart: '{proxy+}'
+      RestApiId: !Ref RestAPI
+
+  # Un Method por endpoint del manifiesto: NONE si auth_required es falso, CUSTOM si es verdadero
+  ApiAuthLoginPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiAuthLoginResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub '${MonolithURL}/api/auth/login'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiAuthLogoutPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiAuthLogoutResource
+      HttpMethod: POST
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub '${MonolithURL}/api/auth/logout'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiAuthMeGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiAuthMeResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/auth/me'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiAuthPasswordPutMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiAuthPasswordResource
+      HttpMethod: PUT
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: PUT
+        Uri: !Sub '${MonolithURL}/api/auth/password'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiAuthRegisterPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiAuthRegisterResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub '${MonolithURL}/api/auth/register'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiClientesGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiClientesResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/clientes/'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiClientesPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiClientesResource
+      HttpMethod: POST
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub '${MonolithURL}/api/clientes/'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiClientesClienteIdDeleteMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiClientesClienteIdResource
+      HttpMethod: DELETE
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.cliente_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: DELETE
+        Uri: !Sub '${MonolithURL}/api/clientes/{cliente_id}'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.cliente_id: method.request.path.cliente_id
+  ApiClientesClienteIdGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiClientesClienteIdResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.cliente_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/clientes/{cliente_id}'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.cliente_id: method.request.path.cliente_id
+  ApiClientesClienteIdPutMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiClientesClienteIdResource
+      HttpMethod: PUT
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.cliente_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: PUT
+        Uri: !Sub '${MonolithURL}/api/clientes/{cliente_id}'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.cliente_id: method.request.path.cliente_id
+  ApiClientesClienteIdHistorialGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiClientesClienteIdHistorialResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.cliente_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/clientes/{cliente_id}/historial'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.cliente_id: method.request.path.cliente_id
+  ApiReportesEstadoCacheGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiReportesEstadoCacheResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/reportes/estado-cache'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiReportesIngresosGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiReportesIngresosResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/reportes/ingresos'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiReportesResumenGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiReportesResumenResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/reportes/resumen'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiReportesServiciosTopGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiReportesServiciosTopResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/reportes/servicios-top'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiReportesTecnicosGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiReportesTecnicosResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/reportes/tecnicos'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiServiciosGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiServiciosResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/servicios/'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiServiciosPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiServiciosResource
+      HttpMethod: POST
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub '${MonolithURL}/api/servicios/'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiServiciosCategoriasGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiServiciosCategoriasResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/servicios/categorias'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiServiciosServicioIdDeleteMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiServiciosServicioIdResource
+      HttpMethod: DELETE
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.servicio_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: DELETE
+        Uri: !Sub '${MonolithURL}/api/servicios/{servicio_id}'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.servicio_id: method.request.path.servicio_id
+  ApiServiciosServicioIdGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiServiciosServicioIdResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      RequestParameters:
+        method.request.path.servicio_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/servicios/{servicio_id}'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.servicio_id: method.request.path.servicio_id
+  ApiServiciosServicioIdPutMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiServiciosServicioIdResource
+      HttpMethod: PUT
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.servicio_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: PUT
+        Uri: !Sub '${MonolithURL}/api/servicios/{servicio_id}'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.servicio_id: method.request.path.servicio_id
+  ApiTransaccionesGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiTransaccionesResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/transacciones/'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiTransaccionesPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiTransaccionesResource
+      HttpMethod: POST
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub '${MonolithURL}/api/transacciones/'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+  ApiTransaccionesOrdenIdDeleteMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiTransaccionesOrdenIdResource
+      HttpMethod: DELETE
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.orden_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: DELETE
+        Uri: !Sub '${MonolithURL}/api/transacciones/{orden_id}'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.orden_id: method.request.path.orden_id
+  ApiTransaccionesOrdenIdGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiTransaccionesOrdenIdResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.orden_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: GET
+        Uri: !Sub '${MonolithURL}/api/transacciones/{orden_id}'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.orden_id: method.request.path.orden_id
+  ApiTransaccionesOrdenIdPutMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiTransaccionesOrdenIdResource
+      HttpMethod: PUT
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.orden_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: PUT
+        Uri: !Sub '${MonolithURL}/api/transacciones/{orden_id}'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.orden_id: method.request.path.orden_id
+  ApiTransaccionesOrdenIdAdjuntoPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiTransaccionesOrdenIdAdjuntoResource
+      HttpMethod: POST
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.orden_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub '${MonolithURL}/api/transacciones/{orden_id}/adjunto'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.orden_id: method.request.path.orden_id
+  ApiTransaccionesOrdenIdEstadoPatchMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ApiTransaccionesOrdenIdEstadoResource
+      HttpMethod: PATCH
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.orden_id: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: PATCH
+        Uri: !Sub '${MonolithURL}/api/transacciones/{orden_id}/estado'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.orden_id: method.request.path.orden_id
+  ProxyMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestAPI
+      ResourceId: !Ref ProxyResource
+      HttpMethod: ANY
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref Authorizer
+      RequestParameters:
+        method.request.path.proxy: true
+      Integration:
+        Type: HTTP_PROXY
+        IntegrationHttpMethod: ANY
+        Uri: !Sub '${MonolithURL}/{proxy}'
+        ConnectionType: VPC_LINK
+        ConnectionId: !Ref VpcLink
+        RequestParameters:
+          integration.request.path.proxy: method.request.path.proxy
+        PassthroughBehavior: WHEN_NO_MATCH
+
+  # Despliegue: el identificador lleva el hash de las rutas y sus integraciones, de modo que cada cambio fuerza uno nuevo
+  ApiDeploymentd7799e01:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn:
+      - ApiAuthLoginPostMethod
+      - ApiAuthLogoutPostMethod
+      - ApiAuthMeGetMethod
+      - ApiAuthPasswordPutMethod
+      - ApiAuthRegisterPostMethod
+      - ApiClientesClienteIdDeleteMethod
+      - ApiClientesClienteIdGetMethod
+      - ApiClientesClienteIdHistorialGetMethod
+      - ApiClientesClienteIdPutMethod
+      - ApiClientesGetMethod
+      - ApiClientesPostMethod
+      - ApiReportesEstadoCacheGetMethod
+      - ApiReportesIngresosGetMethod
+      - ApiReportesResumenGetMethod
+      - ApiReportesServiciosTopGetMethod
+      - ApiReportesTecnicosGetMethod
+      - ApiServiciosCategoriasGetMethod
+      - ApiServiciosGetMethod
+      - ApiServiciosPostMethod
+      - ApiServiciosServicioIdDeleteMethod
+      - ApiServiciosServicioIdGetMethod
+      - ApiServiciosServicioIdPutMethod
+      - ApiTransaccionesGetMethod
+      - ApiTransaccionesOrdenIdAdjuntoPostMethod
+      - ApiTransaccionesOrdenIdDeleteMethod
+      - ApiTransaccionesOrdenIdEstadoPatchMethod
+      - ApiTransaccionesOrdenIdGetMethod
+      - ApiTransaccionesOrdenIdPutMethod
+      - ApiTransaccionesPostMethod
+      - ProxyMethod
+    Properties:
+      RestApiId: !Ref RestAPI
+  # Etapa: trazado X-Ray y métricas. El registro de ejecución y de acceso no se activa porque exige el rol de
+  # CloudWatch Logs de la cuenta (ver la guía)
+  ApiStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      StageName: !Ref ApiStageName
+      RestApiId: !Ref RestAPI
+      DeploymentId: !Ref ApiDeploymentd7799e01
+      Description: !Sub 'Stage ${ApiStageName} - Strangler Fig'
+      TracingEnabled: true
+      MethodSettings:
+        - ResourcePath: '/*'
+          HttpMethod: '*'
+          MetricsEnabled: true
+
+Outputs:
+  ApiId:
+    Description: 'ID de la REST API'
+    Value: !Ref RestAPI
+    Export:
+      Name: !Sub '${EnvironmentName}-ApiId'
+  ApiGatewayUrl:
+    Description: 'URL de la etapa del API'
+    Value: !Sub 'https://${RestAPI}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${ApiStageName}'
+    Export:
+      Name: !Sub '${EnvironmentName}-ApiGatewayUrl'
+  VpcLinkId:
+    Description: 'ID del VPC Link'
+    Value: !Ref VpcLink
+    Export:
+      Name: !Sub '${EnvironmentName}-VpcLinkId'
+  AuthorizerId:
+    Description: 'ID del authorizer del API'
+    Value: !Ref Authorizer
+    Export:
+      Name: !Sub '${EnvironmentName}-AuthorizerId'
