@@ -18,6 +18,9 @@ las fases 1 a N, el rollback, el cómputo y el authorizer, cuando existan) y com
      de rollback son alternativas de UNA misma pila de API (el cambio de fase se hace desplegando otra
      plantilla sobre la misma pila), de modo que repetir sus exports no es un duplicado.
   4. Hallazgo informativo (no falla): exports del contrato que ninguna plantilla importa.
+  5. Skill 04 (tarea 13.9, cuando está registrado): la función prefirmada importa exactamente `BucketName` y
+     `BucketArn` de la pila del bucket (fila 5 de la tabla) y nada de otro Skill: el ARN del authorizer del Skill 03
+     llega como parámetro `AuthorizerFunctionArn`, no por `Fn::ImportValue` (R25.2).
 
 Controles del arnés (`test_control_*`): con plantillas sintéticas en memoria demuestran que cada comprobación
 detecta lo que debe (una importación sin export, un entorno escrito a mano, un nombre irresoluble, un
@@ -30,8 +33,9 @@ Límites conocidos de `cfn.resolve` (de los que depende esta prueba; no se corri
     ni la forma de escape `${!Literal}`.
   - `${AWS::StackName}` lanza `KeyError` salvo que se pase en `extra_params`; esta prueba lo sustituye por un
     marcador fijo, de modo que un export `${AWS::StackName}-X` y una importación del mismo nombre coinciden
-    solo si ambas plantillas usan `${AWS::StackName}` (una importación por parámetro, p. ej.
-    `${S3StackName}-BucketName`, no se reconoce como el export de otra pila).
+    solo si ambas plantillas usan `${AWS::StackName}`. Una importación por parámetro (la función del Skill 04
+    importa `${BucketStackName}-BucketName`) solo se reconoce como el export de otra pila si el parámetro figura
+    en `STACK_NAME_PARAMETERS`, que lo resuelve con el mismo marcador (tarea 13.9).
   - Una excepción de `cfn.imports` o `cfn.exports` invalida TODA la plantilla: aquí se informa como problema de
     esa plantilla en lugar de ocultarse.
   - `cfn.exports` cuenta un `Output` con `Condition` aunque la condición sea falsa, y `cfn.imports` devuelve
@@ -52,15 +56,24 @@ import pytest
 
 from _test_support import cfn
 from _test_support.skill_registry import (
-    DEFAULT_MANIFEST, GATED_SKILLS, REPO, SKILL_02, SKILL_03, SPECS_DIR, SkillEntry, run_skill,
+    DEFAULT_MANIFEST, GATED_SKILLS, REPO, SKILL_02, SKILL_03, SKILL_04, SPECS_DIR, SkillEntry, run_skill,
 )
 
 SKILL_02_FOLDER = "skill-02-persistence"
 SKILL_03_FOLDER = SKILL_03.folder  # la entrada del registro es la única definición del Skill 03 (tarea 10.23)
-SKILL_04_FOLDER = "skill-04-uploads"
+SKILL_04_FOLDER = SKILL_04.folder  # ídem para el Skill 04 (tarea 13.9): sin entradas locales duplicadas
 
 #: Marcador con que se sustituye `${AWS::StackName}` (que `cfn.resolve` no conoce) al resolver nombres.
 STACK_NAME = "<AWS::StackName>"
+
+#: Parámetros que, por contrato, reciben el nombre de la pila que despliega la plantilla exportadora. La función
+#: prefirmada del Skill 04 importa `${BucketStackName}-BucketName` y `${BucketStackName}-BucketArn`, y la guía manda
+#: darle a `BucketStackName` el nombre de la pila del bucket, cuyos exports son `${AWS::StackName}-BucketName` y
+#: `-BucketArn`. Al resolver, el parámetro vale lo mismo que `${AWS::StackName}` (el marcador): así la importación
+#: coincide con el export solo si ambos usan el mismo sufijo, y un sufijo escrito a mano o distinto se detecta. Sin este
+#: enlace, el valor por defecto del parámetro (`upload-s3-stack`) nunca coincidiría con el marcador, y la prueba
+#: fallaría por el arnés y no por el Skill.
+STACK_NAME_PARAMETERS = ("BucketStackName",)
 
 #: Entorno alternativo: una importación con el entorno por defecto escrito a mano deja de coincidir.
 ALT_ENVIRONMENT = "staging"
@@ -183,7 +196,7 @@ def skill_outputs(standard_run, tmp_path_factory) -> Dict[str, Outputs]:
 # ---------------------------------------------------------------------------
 
 def _extra(env: Optional[str]) -> Dict[str, str]:
-    extra = {"AWS::StackName": STACK_NAME}
+    extra = {"AWS::StackName": STACK_NAME, **{name: STACK_NAME for name in STACK_NAME_PARAMETERS}}
     if env is not None:
         extra["EnvironmentName"] = env
     return extra
@@ -385,6 +398,43 @@ def unconsumed_exports(rows: Sequence[ContractRow], templates: Sequence[Tpl], en
     return sorted(findings)
 
 
+#: Fila 5 de la tabla (Skill 04): plantilla exportadora, plantilla consumidora y nombres (sin el prefijo de la pila).
+S3_TEMPLATE = "template-s3.yaml"
+PRESIGNED_TEMPLATE = "template-presigned-lambda.yaml"
+BUCKET_EXPORTS = ("BucketName", "BucketArn")
+
+
+def bucket_contract_problems(templates: Sequence[Tpl], env: Optional[str]) -> List[str]:
+    """
+    Problemas de la fila 5: `template-s3.yaml` debe exportar `${AWS::StackName}-BucketName` y `-BucketArn`, y la función
+    prefirmada (`template-presigned-lambda.yaml`) debe importar exactamente esos dos nombres de la pila del bucket
+    (a través de `BucketStackName`) y nada más: el ARN del authorizer del Skill 03 llega por el parámetro
+    `AuthorizerFunctionArn` y no por `Fn::ImportValue`, de modo que el Skill 04 no se acopla al 03 (R25.2).
+    """
+    own = of_skill(templates, SKILL_04_FOLDER)
+    problems: List[str] = []
+    found: Dict[str, Tpl] = {}
+    for rel in (S3_TEMPLATE, PRESIGNED_TEMPLATE):
+        matches = [tpl for tpl in own if tpl.rel == rel]
+        if len(matches) != 1:
+            problems.append(f"el Skill {SKILL_04_FOLDER} generó {len(matches)} plantillas '{rel}' (se esperaba una)")
+        else:
+            found[rel] = matches[0]
+    if problems:
+        return problems
+    bucket, function = found[S3_TEMPLATE], found[PRESIGNED_TEMPLATE]
+    expected = {f"{STACK_NAME}-{name}" for name in BUCKET_EXPORTS}
+    exported, errors = names_of("exports", bucket, env)
+    problems += errors
+    imported, errors = names_of("imports", function, env)
+    problems += errors
+    problems += [f"{bucket.label} no exporta '{name}' (exporta: {exported})" for name in sorted(expected - set(exported))]
+    problems += [f"{function.label} no importa '{name}' (importa: {imported})" for name in sorted(expected - set(imported))]
+    problems += [f"{function.label} importa '{name}', que no es BucketName ni BucketArn del bucket: el Skill 04 no importa "
+                 f"nada de otro Skill (el ARN del authorizer llega por parámetro)" for name in sorted(set(imported) - expected)]
+    return problems
+
+
 # ---------------------------------------------------------------------------
 # Parametrización
 # ---------------------------------------------------------------------------
@@ -471,6 +521,13 @@ def test_the_fargate_template_takes_the_vpc_outputs_by_import_or_by_parameter(sk
             problems.append(f"template-vpc.yaml del Skill 02 no exporta '{export}'")
         if name not in declared and export not in imported:
             problems.append(f"{fargate.label} ni declara el parámetro '{name}' ni importa '{export}'")
+    assert problems == [], "\n".join(problems)
+
+
+@pytest.mark.parametrize("env", ENVIRONMENTS)
+def test_the_presigned_function_imports_exactly_the_bucket_name_and_arn_the_s3_template_exports(env, skill_outputs):
+    """**Validates: Requirements 14.2, 25.2**"""
+    problems = bucket_contract_problems(skill_outputs["referencia"].templates, env)
     assert problems == [], "\n".join(problems)
 
 
@@ -679,6 +736,54 @@ def test_control_stack_name_exports_resolve_with_the_marker():
     only_name = synthetic(SKILL_04_FOLDER, "template-s3.yaml", exports=[_sub("${AWS::StackName}-BucketName")])
     problems = row_problems(CONTRACT[4], [only_name], "taller")
     assert len(problems) == 1 and "BucketArn" in problems[0], problems
+
+
+BUCKET_STACK_PARAMETERS = {
+    "EnvironmentName": {"Type": "String", "Default": "taller"},
+    "BucketStackName": {"Type": "String", "Default": "upload-s3-stack"},
+}
+S3_EXPORTS = [_sub("${AWS::StackName}-BucketName"), _sub("${AWS::StackName}-BucketArn")]
+
+
+def _presigned(imports: Sequence[Any]) -> Tpl:
+    return synthetic(SKILL_04_FOLDER, PRESIGNED_TEMPLATE, imports=imports, parameters=BUCKET_STACK_PARAMETERS)
+
+
+def test_control_bucket_contract_accepts_the_pair_that_matches_through_the_stack_name_parameter():
+    bucket = synthetic(SKILL_04_FOLDER, S3_TEMPLATE, exports=S3_EXPORTS)
+    function = _presigned([_sub("${BucketStackName}-BucketName"), _sub("${BucketStackName}-BucketArn")])
+    for env in (None, ALT_ENVIRONMENT):
+        assert bucket_contract_problems([bucket, function], env) == []
+    # Por qué hace falta STACK_NAME_PARAMETERS: con el valor por defecto del parámetro la importación no se parece al export.
+    unbound = cfn.imports(function.template, {"AWS::StackName": STACK_NAME})
+    assert unbound == ["upload-s3-stack-BucketArn", "upload-s3-stack-BucketName"], unbound
+
+
+@pytest.mark.parametrize("imports, expected", [
+    ([_sub("${BucketStackName}-BucketArn")], ["no importa", "BucketName"]),
+    ([_sub("${BucketStackName}-BucketName")], ["no importa", "BucketArn"]),
+    ([_sub("${BucketStackName}-BucketName"), _sub("${BucketStackName}-BucketArn"),
+      _sub("${EnvironmentName}-AuthorizerFunctionArn")], ["importa 'taller-AuthorizerFunctionArn'", "no importa nada de otro Skill"]),
+    ([_sub("${BucketStackName}-BucketName"), _sub("${BucketStackName}-BucketArn"),
+      _sub("${BucketStackName}-BucketDomainName")], ["importa '<AWS::StackName>-BucketDomainName'"]),
+    (["upload-s3-stack-BucketName", "upload-s3-stack-BucketArn"], ["no importa '<AWS::StackName>-BucketName'", "importa 'upload-s3-stack-BucketArn'"]),
+], ids=["sin-BucketName", "sin-BucketArn", "importa-del-skill-03", "importa-otro-export-del-bucket", "nombre-de-pila-escrito-a-mano"])
+def test_control_bucket_contract_flags_a_function_that_does_not_import_exactly_the_bucket_name_and_arn(imports, expected):
+    bucket = synthetic(SKILL_04_FOLDER, S3_TEMPLATE, exports=S3_EXPORTS)
+    problems = bucket_contract_problems([bucket, _presigned(imports)], None)
+    assert problems, "el contrato incumplido pasó sin avisos"
+    text = "\n".join(problems)
+    assert all(fragment in text for fragment in expected), problems
+
+
+def test_control_bucket_contract_flags_a_bucket_template_that_lacks_an_export_or_a_missing_template():
+    function = _presigned([_sub("${BucketStackName}-BucketName"), _sub("${BucketStackName}-BucketArn")])
+    only_name = synthetic(SKILL_04_FOLDER, S3_TEMPLATE, exports=S3_EXPORTS[:1])
+    problems = bucket_contract_problems([only_name, function], None)
+    assert len(problems) == 1 and "no exporta '<AWS::StackName>-BucketArn'" in problems[0], problems
+    absent = bucket_contract_problems([function], None)
+    assert len(absent) == 1 and "generó 0 plantillas 'template-s3.yaml'" in absent[0], absent
+    assert len(bucket_contract_problems([], None)) == 2
 
 
 def test_control_detects_a_renamed_import_in_the_real_skill_03_api_template(skill_outputs):

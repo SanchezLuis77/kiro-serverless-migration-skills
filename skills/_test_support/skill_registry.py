@@ -190,8 +190,36 @@ SKILL_03 = SkillEntry(
     spec_folder="skill-03-strangler",
 )
 
+#: Skill 04 (tarea 13.9, rojo transversal). Recibe solo el manifiesto (`--manifest`) y escribe bajo `{out}` (`--output`)
+#: el contrato de salida de `design.md` (sección "Skill 04, contrato"): siete rutas fijas, `template-s3.yaml`,
+#: `template-presigned-lambda.yaml`, `presigned-function/lambda_function.py`, `presigned-function/requirements.txt`,
+#: `STORAGE_STRATEGY_EVALUATION.md`, `MIGRATION_GUIDE.md` y `DEPLOYMENT_GUIDE.md`. La salida no depende del manifiesto
+#: más allá de la detección del endpoint con `AP-local-filesystem` (el Monolito_Referencia tiene uno; sin ninguno el script
+#: termina con código 2). `SkillEntry` no declara las rutas esperadas: las fijan las pruebas del Skill
+#: (`test_s04_detection_cli_guides.py` y `test_s04_strategy_evaluation.py`) y la Property 8 compara lo que dice
+#: `SKILL.md` con lo que el script crea.
+#:
+#: El registro no pasa `--bucket-name`: su valor por defecto es un hash determinista del contenido del manifiesto sin el
+#: bloque `metadata` (`taller-uploads-<8 hexadecimales del SHA-256>`), de modo que dos ejecuciones con el mismo
+#: manifiesto y las mismas opciones dan los mismos archivos (R27.1; decisión aprobada de la fila 10 de
+#: `docs/ITERACION_SKILL_04.md`), que es lo que comprueba `test_determinism.py`. Tampoco pasa `--max-file-size`,
+#: `--allowed-extensions` ni `--allowed-origins`: sus valores por defecto son constantes del script. El script no
+#: recibe una opción de fecha fija: las guías deben llevar la fecha solo en una línea que empiece por
+#: `Fecha de generación:` (D-16).
+#:
+#: Como el Skill 04 genera IaC (plantillas SAM), aplica `test_reference_templates.py` completo. Los dos tipos de artefacto
+#: que fija `design.md` como Plantillas_Referencia (tarea 13.13) caben en la convención `<tipo>.reference.yaml`:
+#: `template-s3` y `template-presigned-lambda`. No hizo falta cambiar ninguna prueba transversal por este registro.
+SKILL_04 = SkillEntry(
+    folder="skill-04-uploads",
+    script="generate_uploads.py",
+    args=("--manifest", "{manifest}", "--output", "{out}"),
+    templates=("template-s3.reference.yaml", "template-presigned-lambda.reference.yaml"),
+    spec_folder="skill-04-uploads",
+)
+
 #: Skills que ya tienen puerta de salida. Se llena en la tarea "Registrar el Skill" de cada bloque.
-GATED_SKILLS: List[SkillEntry] = [SKILL_01, SKILL_02, SKILL_03]
+GATED_SKILLS: List[SkillEntry] = [SKILL_01, SKILL_02, SKILL_03, SKILL_04]
 
 
 def gated_params() -> list:

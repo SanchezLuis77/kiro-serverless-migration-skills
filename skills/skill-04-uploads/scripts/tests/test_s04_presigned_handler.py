@@ -3,6 +3,11 @@ Comportamiento de la Lambda de presigned URLs generada.
 
 El handler se ejecuta con boto3 real (sin red). La política que S3 recibiría se decodifica
 y se comprueba: es lo que realmente impone el tamaño máximo y el tipo de contenido.
+
+Las secciones del final cubren dos contratos del handler (R14.3 y R14.5): la lectura de
+`filename` y `content_type` desde la cadena de consulta o, si faltan, desde el cuerpo JSON (el
+caso `--uploads-integration uploads` del Skill 03), y el encabezado CORS, que sale de la
+variable de entorno `ALLOWED_ORIGIN` y nunca es el comodín `*`.
 """
 import base64
 import json
@@ -189,7 +194,219 @@ def test_s3_failure_returns_500_without_leaking_details(presigner):
 
 
 def test_every_response_is_json_with_cors_headers(presigner):
+    # Con ALLOWED_ORIGIN vacío o ausente el handler no emite la cabecera (ver la sección CORS
+    # del final), así que esta prueba configura un origen para seguir comprobando que existe.
+    presigner.reload_with(ALLOWED_ORIGIN="https://app.example.com")
     for query in ({"filename": "a.pdf"}, {"filename": "a.exe"}, {}):
         response, _ = invoke(presigner, **query)
         assert response["headers"]["Content-Type"] == "application/json"
         assert "Access-Control-Allow-Origin" in response["headers"]
+
+
+# ---------------------------------------------------------------------------
+# Entrada por la cadena de consulta o por el cuerpo JSON (R14.5)
+#
+# Con `--uploads-integration uploads` (Skill 03) el endpoint recibe `filename` y `content_type`
+# en el cuerpo JSON y `queryStringParameters` llega en None. El POST prefirmado debe ser el
+# mismo (rango de tamaño, clave exacta, Content-Type y nombre saneado) con cualquiera de los dos
+# canales. La cadena de consulta tiene prioridad cuando trae el dato.
+# ---------------------------------------------------------------------------
+
+CHANNELS = ["query", "body"]
+NO_BODY = object()
+
+
+def call(presigner, query=None, body=NO_BODY, headers=None):
+    """
+    Invoca el handler con un evento completo de API Gateway (proxy).
+
+    `body` puede ser un dict (se serializa a JSON) o el texto crudo del cuerpo (también None).
+    """
+    event = {"queryStringParameters": query, "headers": headers, "isBase64Encoded": False}
+    if body is not NO_BODY:
+        event["body"] = json.dumps(body) if isinstance(body, dict) else body
+    response = presigner.module.lambda_handler(event, None)
+    return response, json.loads(response["body"])
+
+
+def request_via(presigner, channel, **fields):
+    """Envía `fields` por la cadena de consulta o por el cuerpo JSON, según `channel`."""
+    if channel == "query":
+        return call(presigner, query=fields)
+    return call(presigner, body=fields)
+
+
+@pytest.mark.parametrize("channel", CHANNELS)
+def test_signed_post_has_range_exact_key_and_content_type_from_either_channel(presigner, channel):
+    response, body = request_via(presigner, channel, filename="informe.pdf")
+    assert response["statusCode"] == 200, body
+    conds = conditions(policy_of(body))
+    ranges = [c for c in conds if isinstance(c, list) and c[0] == "content-length-range"]
+    assert ranges == [["content-length-range", 1, 16 * 1024 * 1024]]
+    assert {"bucket": BUCKET} in conds
+    assert {"key": body["file_key"]} in conds
+    assert {"Content-Type": "application/pdf"} in conds
+    assert body["fields"]["key"] == body["file_key"]
+    assert body["fields"]["Content-Type"] == "application/pdf"
+    # "Exacta" quiere decir igualdad, no un prefijo.
+    assert not [c for c in conds if isinstance(c, list) and c[0] == "starts-with"]
+
+
+@pytest.mark.parametrize("channel", CHANNELS)
+def test_explicit_content_type_is_pinned_from_either_channel(presigner, channel):
+    response, body = request_via(presigner, channel, filename="a.pdf", content_type="application/x-custom")
+    assert response["statusCode"] == 200, body
+    assert {"Content-Type": "application/x-custom"} in conditions(policy_of(body))
+    assert body["fields"]["Content-Type"] == "application/x-custom"
+
+
+@pytest.mark.parametrize("channel", CHANNELS)
+@pytest.mark.parametrize("filename,extension", [
+    ("../../etc/passwd.pdf", "pdf"),
+    ("D:\\datos\\ana\\foto.png", "png"),
+    ("con\nsalto.pdf", "pdf"),
+])
+def test_filename_is_sanitized_whatever_the_channel(presigner, channel, filename, extension):
+    response, body = request_via(presigner, channel, filename=filename)
+    assert response["statusCode"] == 200, body
+    key = body["file_key"]
+    assert KEY_RE.match(key), key
+    assert ".." not in key.split("/")
+    assert key.endswith("." + extension)
+    assert {"key": key} in conditions(policy_of(body))
+
+
+def test_query_string_has_priority_over_the_json_body(presigner):
+    response, body = call(presigner, query={"filename": "de-consulta.pdf"}, body={"filename": "del-cuerpo.png"})
+    assert response["statusCode"] == 200, body
+    assert body["file_key"].endswith("/de-consulta.pdf")
+    assert body["fields"]["Content-Type"] == "application/pdf"
+
+
+def test_json_body_is_used_when_the_query_string_is_empty(presigner):
+    """Una invocación directa de Lambda puede traer `{}` en lugar de None."""
+    response, body = call(presigner, query={}, body={"filename": "del-cuerpo.png"})
+    assert response["statusCode"] == 200, body
+    assert body["file_key"].endswith("/del-cuerpo.png")
+    assert body["fields"]["Content-Type"] == "image/png"
+
+
+@pytest.mark.parametrize("fields", [
+    {"filename": ""},
+    {"filename": "README"},
+    {"filename": "instalador.exe"},
+    {"filename": "a.pdf", "content_type": "esto no es un mime"},
+])
+def test_invalid_input_in_the_json_body_is_rejected_with_400(presigner, fields):
+    """La validación del nombre y del Content-Type no se omite cuando el dato viene en el cuerpo."""
+    response, body = call(presigner, body=fields)
+    assert response["statusCode"] == 400
+    assert "error" in body
+
+
+@pytest.mark.parametrize("raw_body", [
+    None,
+    "",
+    "esto no es json",
+    "[1, 2]",
+    "null",
+    '{"filename": 123}',
+    '{"filename": ["a.pdf"]}',
+    '{"filename": "a.pdf", "content_type": 5}',
+], ids=["none", "empty", "not-json", "list", "null", "number-filename", "list-filename", "number-content-type"])
+def test_malformed_json_body_is_a_400_not_a_crash(presigner, raw_body):
+    response, body = call(presigner, body=raw_body)
+    assert response["statusCode"] == 400, body
+    assert "error" in body
+
+
+# ---------------------------------------------------------------------------
+# CORS: el origen sale de ALLOWED_ORIGIN, nunca es "*" (R14.3)
+#
+# Decisión para un valor vacío o ausente: no se emite la cabecera Access-Control-Allow-Origin
+# (es lo más restrictivo: ni comodín ni un origen inventado). Con varios orígenes separados por
+# comas, la cabecera nunca es "*", ni la lista completa, ni un origen que no esté configurado.
+# ---------------------------------------------------------------------------
+
+CORS_HEADER = "access-control-allow-origin"
+CONFIGURED_ORIGIN = "https://app.example.com"
+SEVERAL_ORIGINS = ["https://localhost:3000", "https://example.com"]
+
+
+class FailingS3:
+    def generate_presigned_post(self, *args, **kwargs):
+        raise RuntimeError("fallo simulado de S3")
+
+
+def cors_values(response):
+    """Valores de Access-Control-Allow-Origin de la respuesta (el nombre no distingue mayúsculas)."""
+    return [value for name, value in response["headers"].items() if name.lower() == CORS_HEADER]
+
+
+def responses_of_every_kind(presigner, headers=None):
+    """Respuesta de éxito (200), de petición inválida (400) y de fallo de S3 (500)."""
+    responses = {
+        200: call(presigner, query={"filename": "a.pdf"}, headers=headers)[0],
+        400: call(presigner, query={"filename": "a.exe"}, headers=headers)[0],
+    }
+    presigner.module.s3_client = FailingS3()
+    responses[500] = call(presigner, query={"filename": "a.pdf"}, headers=headers)[0]
+    return responses
+
+
+@pytest.mark.parametrize("request_origin", [None, CONFIGURED_ORIGIN], ids=["no-origin", "same-origin"])
+def test_cors_header_is_the_configured_origin_in_every_response(presigner, request_origin):
+    presigner.reload_with(ALLOWED_ORIGIN=CONFIGURED_ORIGIN)
+    headers = {"Origin": request_origin} if request_origin else None
+    for status, response in responses_of_every_kind(presigner, headers).items():
+        assert response["statusCode"] == status
+        assert cors_values(response) == [CONFIGURED_ORIGIN], status
+
+
+@pytest.mark.parametrize("configured", [None, "", "   "], ids=["absent", "empty", "blank"])
+def test_cors_header_is_omitted_when_allowed_origin_is_empty_or_absent(presigner, monkeypatch, configured):
+    monkeypatch.delenv("ALLOWED_ORIGIN", raising=False)
+    if configured is None:
+        presigner.reload_with()
+    else:
+        presigner.reload_with(ALLOWED_ORIGIN=configured)
+    for status, response in responses_of_every_kind(presigner).items():
+        assert response["statusCode"] == status
+        assert cors_values(response) == [], status
+
+
+@pytest.mark.parametrize("request_origin", [None, *SEVERAL_ORIGINS, "https://evil.example.net"],
+                         ids=["no-origin", "listed-1", "listed-2", "unlisted"])
+def test_cors_with_several_origins_never_returns_a_wildcard_a_list_or_an_unlisted_origin(presigner, request_origin):
+    presigner.reload_with(ALLOWED_ORIGIN=",".join(SEVERAL_ORIGINS))
+    headers = {"Origin": request_origin} if request_origin else None
+    for status, response in responses_of_every_kind(presigner, headers).items():
+        values = cors_values(response)
+        assert len(values) <= 1, status
+        assert all(value in SEVERAL_ORIGINS for value in values), (status, values)
+
+
+# ---------------------------------------------------------------------------
+# Content-Type: se valida la cadena completa (extra aprobado, asignado a la tarea 13.4)
+#
+# `CONTENT_TYPE_RE` termina en `$`, que en Python también coincide antes de un salto de línea final:
+# `application/pdf\n` pasaba la validación y el salto llegaba a la política firmada y al campo
+# `Content-Type` del formulario. La corrección (`fullmatch`) se hace en la tarea 13.11. Los demás
+# casos (espacio, nulo o salto previo) ya se rechazan hoy y quedan como control de la corrección.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("content_type", [
+    "application/pdf\n",
+    "application/pdf ",
+    "application/pdf\x00",
+    "application/pdf\r\n",
+    "application/pdf\n\n",
+    "\napplication/pdf",
+], ids=["trailing-newline", "trailing-space", "trailing-nul", "trailing-crlf", "two-trailing-newlines",
+        "leading-newline"])
+def test_content_type_with_surrounding_whitespace_or_control_characters_is_rejected_with_400(presigner, content_type):
+    response, body = invoke(presigner, filename="a.pdf", content_type=content_type)
+    assert response["statusCode"] == 400, (
+        f"content_type={content_type!r} se aceptó (código {response['statusCode']}) y se firmó: "
+        f"{body.get('fields', {}).get('Content-Type')!r}")
+    assert "content_type" in body["error"]

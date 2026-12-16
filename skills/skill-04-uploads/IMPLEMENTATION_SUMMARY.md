@@ -3,7 +3,8 @@
 **Fecha de inicio:** 9 de noviembre de 2026  
 **Fecha de finalización:** 9 de noviembre de 2026  
 **Tiempo de desarrollo:** 2 horas  
-**Estado:** ✅ Completado
+**Estado:** versión 1.1.0, plantillas de partida que requieren revisión profesional antes de producción; las pruebas automáticas pasan (plantillas validadas con cfn-lint y `sam validate --lint`; no desplegadas en AWS)  
+**Corrección:** 2026-12-15 (checkpoint 14 de `skills-anteproyecto-compliance`)
 
 ---
 
@@ -11,7 +12,7 @@
 
 Skill 04 genera la infraestructura serverless para migrar uploads de archivos desde filesystem local (Flask) a Amazon S3 con presigned URLs. Resuelve el anti-patrón **AP-local-filesystem** detectado en el monolito.
 
-**Resultado:** Infraestructura CloudFormation + Lambda + guías de migración para transformar uploads de 1 paso (multipart al backend) a 3 pasos (POST firmado a S3).
+**Resultado:** Infraestructura CloudFormation + Lambda + guías de migración para transformar uploads de un request `multipart/form-data` al backend a dos pasos (pedir el POST firmado y subir el archivo a S3); el registro del archivo en el backend se hace aparte.
 
 ---
 
@@ -26,7 +27,7 @@ Skill 04 genera la infraestructura serverless para migrar uploads de archivos de
 - Handler en Python 3.11 con validación de inputs
 - Generación de presigned URLs con 5 minutos de validez
 - Validación de extensiones y tamaño máximo
-- Manejo de errores robusto
+- Entradas inválidas con 400 y fallos de S3 con 500, sin detalles internos en la respuesta
 
 ✅ **Documentación completa**
 - MIGRATION_GUIDE.md — Breaking changes y ejemplos de código
@@ -35,13 +36,13 @@ Skill 04 genera la infraestructura serverless para migrar uploads de archivos de
 - README.md — Documentación del Skill
 
 ✅ **Sin dependencias externas**
-- Usa solo módulos estándar de Python (json, os, sys, pathlib, argparse, uuid, textwrap)
+- Usa solo módulos estándar de Python (json, os, sys, pathlib, argparse, hashlib, textwrap)
 - No requiere PyYAML ni bibliotecas de terceros
 
 ✅ **Validación exitosa**
 - Test contra migration-manifest.json real
 - Detectó correctamente 1 endpoint con uploads (`POST /api/transacciones/{orden_id}/adjunto`)
-- Generó 6 archivos: 2 templates, 2 archivos Lambda, 2 guías
+- Generó 7 archivos: 2 templates, 2 archivos Lambda, la evaluación de estrategias y 2 guías
 
 ---
 
@@ -88,7 +89,7 @@ generate_uploads.py
 │   └── generate() → DEPLOYMENT_GUIDE.md
 │
 └── OutputWriter
-    └── write_all() → escribe 6 archivos
+    └── write_all() → escribe 7 archivos
 ```
 
 ### 2. Templates CloudFormation
@@ -193,7 +194,7 @@ def error_response(status_code: int, message: str):
 - Prueba end-to-end con curl
 - Configuración de CORS para frontend
 - Monitoreo CloudWatch
-- Costos estimados
+- Costos: remite a `STORAGE_STRATEGY_EVALUATION.md` (fuente y fecha de cada cifra), sin importes en la guía
 - Troubleshooting (Access Denied, CORS, SignatureDoesNotMatch)
 - Limpieza de recursos
 
@@ -209,15 +210,17 @@ def error_response(status_code: int, message: str):
 │  (Browser)   │
 └──────┬───────┘
        │
-       │ 1. GET /upload-url?filename=foto.jpg
-       │    Authorization: Bearer <token>
+       │ Paso 1: GET /upload-url?filename=foto.jpg
+       │         Authorization: Bearer <token>
        ▼
-┌──────────────────────┐
-│  API Gateway         │
-│  (sin authorizer: ver│
-└──────────┬───────────┘
-           │
-           │ 2. Validar JWT, extraer userId
+┌──────────────────────────┐   valida el token   ┌──────────────────────────┐
+│  API Gateway             │ ──────────────────> │ Lambda Authorizer        │
+│  (authorizer TOKEN:      │ <────────────────── │ (Skill 03; su ARN llega  │
+│   AuthorizerFunctionArn) │   Allow / Deny      │  por el parámetro        │
+└──────────┬───────────────┘                     │  AuthorizerFunctionArn)  │
+           │                                     └──────────────────────────┘
+           │ Con token válido invoca la función
+           │ (sin token: 401 y la función no se invoca)
            ▼
 ┌────────────────────────┐
 │ Lambda Presigned URL   │
@@ -229,15 +232,15 @@ def error_response(status_code: int, message: str):
 │ • Genera POST firmado  │
 └──────────┬─────────────┘
            │
-           │ 3. Retorna upload_url + fields + file_key
+           │ Respuesta del paso 1: upload_url + fields + file_key
            ▼
 ┌──────────────┐
 │   Cliente    │ ───────────────────────┐
 └──────────────┘                        │
                                         │
-                                        │ 4. POST <upload_url> (multipart: fields + file)
-                                        │    Body: <archivo binario>
-                                        │    Content-Type: image/jpeg
+                                        │ Paso 2: POST <upload_url> (multipart: fields + file)
+                                        │         Body: <archivo binario>
+                                        │         Content-Type: image/jpeg
                                         ▼
                                   ┌─────────────────┐
                                   │   S3 Bucket     │
@@ -248,11 +251,13 @@ def error_response(status_code: int, message: str):
                                   └─────────────────┘
 ```
 
-### Breaking Change: 1 paso → 3 pasos
+El registro del archivo en el backend (enviar `file_key` y los datos del archivo al endpoint del monolito) es una llamada aparte: no forma parte de los dos pasos hacia S3.
+
+### Breaking Change: de un request al backend a dos pasos
 
 | Aspecto | ANTES (monolito) | DESPUÉS (serverless) |
 |---------|------------------|----------------------|
-| **Número de requests** | 1 (POST multipart al backend) | 3 (GET POST firmado + POST a S3 + registro) |
+| **Número de requests** | 1 (POST multipart al backend) | 2 hacia S3 (GET del POST firmado + POST a S3), más el registro aparte en el backend |
 | **Bandwidth backend** | Alto (archivo pasa por servidor) | Cero (upload directo) |
 | **Timeout** | Frecuente en archivos >10 MB | No hay (S3 maneja archivos grandes) |
 | **Escalabilidad** | Limitada por servidor | Ilimitada (S3) |
@@ -271,7 +276,7 @@ python generate_uploads.py --manifest migration-manifest.json
 
 **Resultado esperado:**
 - ✅ Detecta 1 endpoint con uploads
-- ✅ Genera 6 archivos en `serverless-output/uploads/`
+- ✅ Genera 7 archivos en `serverless-output/uploads/`
 - ✅ Exit code: 0
 
 **Resultado obtenido:** ✅ Todos los criterios cumplidos
@@ -301,7 +306,7 @@ python generate_uploads.py --manifest empty-manifest.json
 ```
 
 **Resultado esperado:**
-- ✅ Mensaje: "No se detectaron endpoints con uploads"
+- ✅ Mensaje: "No hay subida de archivos a disco…" (no se escribe ningún archivo)
 - ✅ Exit code: 2
 
 **Resultado obtenido:** ✅ Comportamiento correcto
@@ -330,7 +335,7 @@ python generate_uploads.py --manifest empty-manifest.json
 - **Documentación:** Docstrings en todas las clases y métodos
 - **Estilo:** PEP 8 compliant
 - **Manejo de errores:** Try/except con mensajes claros
-- **Salida determinista:** Mismo input → mismo output
+- **Salida determinista:** Mismo input → mismo output (sin `--bucket-name`, el nombre del bucket sale de un hash del contenido del manifiesto sin el bloque `metadata`)
 
 ---
 
@@ -350,7 +355,7 @@ python generate_uploads.py --manifest empty-manifest.json
 
 1. **CORS en S3:** La sintaxis YAML de AllowedOrigins requiere lista explícita (no string CSV).
 
-2. **Breaking change:** El cambio de 1 paso a 2 pasos es inevitable — la guía debe enfatizar ventajas para justificar el esfuerzo.
+2. **Breaking change:** El cambio a dos pasos (pedir el POST firmado y subir el archivo a S3) es inevitable — la guía debe enfatizar ventajas para justificar el esfuerzo.
 
 3. **Presigned URL expiration:** 5 minutos es un balance entre seguridad y UX — debe documentarse claramente.
 
@@ -418,7 +423,9 @@ python generate_uploads.py --manifest empty-manifest.json
 
 ## Conclusión
 
-Skill 04 está **100% completo y funcional**. Genera infraestructura production-ready para migrar uploads a S3 con presigned URLs, resolviendo el anti-patrón AP-local-filesystem.
+Skill 04 genera, y sus pruebas automáticas verifican, plantillas de partida para migrar uploads a S3 con presigned URLs, resolviendo el anti-patrón AP-local-filesystem. Las plantillas pasan cfn-lint y `sam validate --lint`; no se han desplegado en AWS y requieren revisión profesional (permisos de IAM, CORS, costos y autenticación) antes de usarse en producción.
+
+**Límites:** el Skill no despliega, no actualiza el cliente, no escribe el endpoint de registro del archivo en el backend y no migra los archivos que ya están en el disco del servidor; CloudFront, EFS y la carga por API Gateway y Lambda se evalúan en `STORAGE_STRATEGY_EVALUATION.md` y no se generan (ver «Limitaciones» y «Restricciones de compatibilidad» de `SKILL.md`).
 
 **Próximo objetivo:** Completar Skill 05 (Validador) para cerrar el ciclo completo de los 5 Skills.
 

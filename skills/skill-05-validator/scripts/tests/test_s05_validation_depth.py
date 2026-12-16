@@ -50,8 +50,8 @@ def workspace_with_broken_template(tmp_path_factory):
 
     # El defecto original de T3: el primer origen CORS sin sangría.
     s3 = out / "uploads" / "template-s3.yaml"
-    s3.write_text(s3.read_text(encoding="utf-8").replace("              - 'https://localhost:3000'",
-                                                          "- 'https://localhost:3000'"), encoding="utf-8")
+    s3.write_text(s3.read_text(encoding="utf-8").replace("          - AllowedOrigins: !Ref AllowedOrigins",
+                                                          "- AllowedOrigins: !Ref AllowedOrigins"), encoding="utf-8")
     return ws
 
 
