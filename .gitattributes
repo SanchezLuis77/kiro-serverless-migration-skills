@@ -3,3 +3,6 @@
 # `core.autocrlf=true` (el valor por defecto de Git para Windows) Git las convertiría a CRLF
 # al sacarlas del repositorio y la comparación fallaría sin que el contenido cambiara.
 skills/*/templates/*.reference.yaml text eol=lf
+# Los fixtures JSON de las pruebas se comparan byte a byte (sin CRLF): fijar LF evita que
+# core.autocrlf=true los convierta al sacarlos del repositorio en Windows.
+skills/*/scripts/tests/fixtures/*.json text eol=lf
