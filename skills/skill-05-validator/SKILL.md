@@ -2,7 +2,7 @@
 name: skill-05-validator
 description: "Valida la completitud y correctitud de la infraestructura serverless generada por Skills 1-4. Genera reportes de validación, checklists de deployment readiness, y detecta gaps de cobertura antes del despliegue en AWS. Úsalo cuando el usuario pida: \"validar infraestructura\", \"verificar templates\", \"deployment readiness\", \"gap coverage\", \"validate infrastructure\", \"check templates\"."
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   author: "Luis Gerardo Sánchez Ordóñez"
   tags: "aws, validation, cloudformation, testing, deployment-readiness, gap-analysis"
 ---
@@ -28,7 +28,6 @@ Activa este Skill cuando el desarrollador necesite alguna de las siguientes acci
 
 > **Rutas:** `<SKILL_DIR>` es la carpeta donde está instalado este Skill (`.kiro/skills/skill-05-validator/` en el workspace, o `~/.kiro/skills/skill-05-validator/` si es global); `<SKILLS_DIR>` es la carpeta que contiene todos los Skills (el directorio padre de `<SKILL_DIR>`). Los comandos se ejecutan desde la raíz del proyecto del usuario.
 
-
 Sigue estos pasos en orden cuando se active el Skill:
 
 ### Paso 1 — Validar prerrequisitos
@@ -51,58 +50,49 @@ Si faltan archivos, informa al usuario:
 Ejecuta el script desde la raíz del workspace:
 
 ```bash
-python <SKILL_DIR>/scripts/validate_infrastructure.py --manifest <ruta_manifest>
+python <SKILL_DIR>/scripts/validate_infrastructure.py --manifest <ruta_manifest> --generate all
 ```
 
-Parámetros opcionales:
-- `--output <directorio>`: Directorio de salida del reporte (default: `./serverless-output/validation/`)
-- `--verbose`: Mostrar detalles de cada validación
-- `--skip-syntax`: Omitir validación de sintaxis CloudFormation (requiere AWS CLI)
+Opciones:
+- `--output <directorio>`: carpeta de los reportes (por defecto `<workspace>/serverless-output/validation/`).
+- `--workspace <directorio>`: raíz del workspace, la carpeta que contiene `serverless-output/` (por defecto, la carpeta que contiene a la del manifiesto, como en `monolith/migration-manifest.json`).
+- `--generate {observability,operations,all}`: antes de validar, y en la misma ejecución, genera la observabilidad (`observability`), la operación (`operations`) o las dos (`all`) bajo `serverless-output/`. Sin esta opción solo valida.
+- `--verbose`: muestra el detalle de cada validación.
 
-El script generará:
-1. **validation-report.json** — Reporte de validación en formato JSON
-2. **validation-report.md** — Reporte en Markdown legible
-3. **deployment-checklist.md** — Checklist de deployment readiness
-4. **gap-coverage.json** — Análisis de gaps cubiertos vs pendientes
-5. **VALIDATION_SUMMARY.md** — Resumen ejecutivo de validación
+Programas externos (se buscan en el `PATH`): `cfn-lint` es obligatorio y `sam` es opcional.
+
+Códigos de salida:
+
+| Código | Significado |
+|---|---|
+| 0 | Sin errores. Las advertencias de cfn-lint se informan pero no cambian el código |
+| 1 | Manifiesto inexistente, ilegible o incompleto |
+| 2 | Validación con errores: no desplegar |
+| 3 | No verificado: falta cfn-lint |
+
+El script escribe en `validation/` el reporte JSON, el reporte Markdown, el checklist de despliegue y el análisis de brechas (`gap-coverage.json`), y con `--generate` crea además `observability/` y `operations/`. La lista exacta está en «Output generado».
+
 
 ### Paso 3 — Presentar el resumen al desarrollador
 
-Presenta la siguiente información de forma estructurada:
+Presenta la siguiente información de forma estructurada, tomada de `validation/validation-report.json` y `validation/gap-coverage.json`:
 
-1. **Estado general de validación:**
-   - ✅ Validación exitosa: Todos los templates OK
-   - ⚠️  Validación con warnings: Templates OK pero hay warnings
-   - ❌ Validación fallida: Errores encontrados
+1. **Estado general:** `deployment_ready` y el código de salida. `deployment_ready` es verdadero solo si todos los pasos de validación ejecutados pasaron; no depende del estado de las brechas.
+2. **Pasos de validación** (`steps`), cada uno `aprobado`, `no ejecutado`, `no verificado` o `inválido`:
+   - las seis plantillas esperadas: `template-vpc.yaml`, `template-rds.yaml`, `template-api-gateway.yaml`, `template-authorizer.yaml`, `template-s3.yaml` y `template-presigned-lambda.yaml`;
+   - `cfn-lint` sobre todas las plantillas YAML de `serverless-output/`, con cada Error (regla, línea y mensaje);
+   - `sam validate --lint`, o «no ejecutado» si no está `sam`;
+   - el código Lambda generado (`lambda_handler`, sintaxis y dependencias declaradas).
+   Lista también los pasos no ejecutados (`not_executed`).
+3. **Cobertura por endpoint:** cuatro verificaciones separadas (ruta en la fase final, función de cómputo definida, autorización conforme a `auth_required` y anti-patrones críticos resueltos). Los endpoints con transformación arquitectónica se cuentan aparte: en el monolito de referencia son 28 directos y 1 con transformación.
+4. **Estado de las 14 brechas** (el de `gap-coverage.json`, sin cambiarlo), con su evidencia:
+   - GAP-02 (Upload de archivos, cambio de contrato de la API): `parcial` (cobertura prevista)
+   - GAP-03 (Revocación de tokens, seguridad fail-open): `parcial` (cobertura prevista; exige una decisión humana)
+   - GAP-07 (Infraestructura stateful: RDS y Redis; el connection pooling es RDS Proxy): `parcial` (cobertura prevista)
+   - GAP-03 y GAP-14 llegan como máximo a `parcial`; las demás, con el estado que informe el script.
+5. **Observabilidad y operación** (si se usó `--generate`): los umbrales de alarma y la retención de logs son parámetros de `observability/template-observability.yaml`, con sus valores por defecto en `observability/OBSERVABILITY_GUIDE.md`. Advierte que el Validador no ejecuta las pruebas de `operations/tests/`, ni `operations/seed_dev_data.py`, ni `sam local`: los ejecuta el desarrollador.
+6. **Checklist:** `validation/deployment-checklist.md` lleva los comandos de despliegue con su plantilla y `--capabilities CAPABILITY_IAM`, y prueba `GET /upload-url`.
 
-2. **Templates validados:**
-   - Skill 02 (Persistencia): 2 templates
-     - ✅ template-vpc.yaml
-     - ✅ template-rds.yaml
-   - Skill 03 (Strangler Fig): 3 templates
-     - ✅ template-api-gateway.yaml
-     - ✅ template-authorizer.yaml
-   - Skill 04 (Uploads): 2 templates
-     - ✅ template-s3.yaml
-     - ✅ template-presigned-lambda.yaml
-
-3. **Cobertura de endpoints:**
-   - Total endpoints en manifest: `<N>`
-   - Endpoints cubiertos por infraestructura: `<M>`
-   - Cobertura: `<M/N * 100>%`
-
-4. **Gaps resueltos:**
-   - GAP-01 (Conexión pooling): ✅ RDS Proxy
-   - GAP-02 (Local filesystem): ✅ S3 presigned URLs
-   - GAP-03 (Token blacklist): ✅ DynamoDB con TTL
-   - Gaps pendientes: `<lista>`
-
-5. **Deployment readiness:**
-   - [ ] Todos los templates tienen sintaxis válida
-   - [ ] Todos los anti-patrones críticos resueltos
-   - [ ] Documentación completa (guides, READMEs)
-   - [ ] Lambda code generado
-   - [ ] Test skeletons creados
 
 ### Paso 4 — Guiar próximos pasos
 
@@ -116,21 +106,8 @@ Informa al usuario sobre las acciones recomendadas:
 1. **Revisar deployment-checklist.md**
    - Verificar cada item antes de desplegar
 
-2. **Desplegar en orden:**
-   ```bash
-   # Paso 1: Persistencia (VPC + RDS)
-   cd serverless-output/persistence
-   aws cloudformation deploy --template-file template-vpc.yaml --stack-name vpc-stack
-   aws cloudformation deploy --template-file template-rds.yaml --stack-name rds-stack
-   
-   # Paso 2: Strangler Fig (API Gateway + Authorizer)
-   cd ../strangler
-   sam build && sam deploy --guided
-   
-   # Paso 3: Uploads (S3 + Lambda)
-   cd ../uploads
-   sam build && sam deploy --guided
-   ```
+2. **Desplegar en el orden de `validation/deployment-checklist.md`:** persistencia (VPC y RDS), después el authorizer y el API Gateway del Skill 03 y por último el bucket y la función de uploads del Skill 04. Cada comando del checklist indica su plantilla y sus capacidades.
+
 
 3. **Probar endpoints migrados:**
    - Usa Postman/Insomnia para tests E2E
@@ -156,11 +133,12 @@ Informa al usuario sobre las acciones recomendadas:
 
 ## Prerrequisitos
 
-- Python 3.9 o superior instalado en el sistema
-- **migration-manifest.json** generado por Skill 01
-- **serverless-output/** con templates generados por Skills 2-4
-- AWS CLI configurado (opcional, para validación de sintaxis avanzada)
-- No se requieren dependencias externas para el validador — usa únicamente módulos de la biblioteca estándar de Python
+- Python 3.9 o superior; el Validador usa únicamente módulos de la biblioteca estándar de Python
+- **cfn-lint** instalado y en el `PATH` (obligatorio; sin él el resultado es «no verificado» y el código de salida es 3)
+- **AWS SAM CLI** (`sam`) en el `PATH` (opcional; sin él `sam validate --lint` queda «no ejecutado»)
+- **migration-manifest.json** generado por el Skill 01
+- **serverless-output/** con las plantillas generadas por los Skills 02 a 04
+
 
 ---
 
@@ -170,214 +148,23 @@ Informa al usuario sobre las acciones recomendadas:
 
 ```
 <output_dir>/
-├── validation-report.json         # Reporte en JSON (procesable)
-├── validation-report.md           # Reporte legible para humanos
-├── deployment-checklist.md        # Checklist de deployment
-├── gap-coverage.json              # Gaps cubiertos vs pendientes
-└── VALIDATION_SUMMARY.md          # Resumen ejecutivo
+├── validation/
+│   ├── validation-report.json
+│   ├── validation-report.md
+│   ├── deployment-checklist.md
+│   └── gap-coverage.json
+├── observability/                  # solo con --generate observability o all
+│   ├── template-observability.yaml
+│   └── OBSERVABILITY_GUIDE.md
+└── operations/                     # solo con --generate operations o all
+    ├── events/<id>.json
+    ├── tests/test_handlers_<modulo>.py
+    ├── tests/test_authorizer.py
+    ├── tests/test_presigned_upload.py
+    ├── seed_dev_data.py
+    ├── env.json
+    └── LOCAL_DEV.md
 ```
-
----
-
-## Características técnicas
-
-### Validaciones realizadas
-
-#### 1. Validación de existencia de archivos
-
-```python
-# Verifica que los templates esperados existen
-EXPECTED_FILES = [
-    'serverless-output/persistence/template-vpc.yaml',
-    'serverless-output/persistence/template-rds.yaml',
-    'serverless-output/strangler/template-api-gateway.yaml',
-    'serverless-output/strangler/template-authorizer.yaml',
-    'serverless-output/strangler/authorizer/lambda_function.py',
-    'serverless-output/uploads/template-s3.yaml',
-    'serverless-output/uploads/template-presigned-lambda.yaml',
-    'serverless-output/uploads/presigned-function/lambda_function.py',
-]
-```
-
-#### 2. Validación de sintaxis CloudFormation
-
-```yaml
-# Verifica estructura básica de templates
-- AWSTemplateFormatVersion: presente
-- Description: no vacía
-- Resources: al menos 1 recurso definido
-- Outputs: recomendado (warning si falta)
-```
-
-#### 3. Validación de código Lambda
-
-```python
-# Verifica estructura del código Lambda
-- lambda_handler function presente
-- imports correctos (boto3, json, os)
-- No syntax errors (compila con ast.parse)
-```
-
-#### 4. Validación de cobertura de endpoints
-
-```python
-# Calcula cobertura basada en manifest
-total_endpoints = len(manifest['modules'][*]['endpoints'])
-covered_endpoints = count_covered_by_infrastructure()
-coverage_percentage = (covered_endpoints / total_endpoints) * 100
-```
-
-#### 5. Validación de resolución de gaps
-
-```python
-# Verifica que cada gap crítico tiene infraestructura asociada
-GAPS_TO_INFRASTRUCTURE = {
-    'GAP-01': 'RDS Proxy in template-rds.yaml',
-    'GAP-02': 'S3 bucket in template-s3.yaml',
-    'GAP-03': 'DynamoDB table in template-authorizer.yaml'
-}
-```
-
-### Estructura del validation-report.json
-
-```json
-{
-  "timestamp": "2026-11-09T22:00:00Z",
-  "status": "success|warning|error",
-  "summary": {
-    "total_templates": 7,
-    "valid_templates": 7,
-    "warnings": 0,
-    "errors": 0
-  },
-  "templates": [
-    {
-      "path": "serverless-output/persistence/template-vpc.yaml",
-      "status": "valid",
-      "warnings": [],
-      "errors": []
-    }
-  ],
-  "coverage": {
-    "total_endpoints": 29,
-    "covered_endpoints": 29,
-    "percentage": 100.0
-  },
-  "gaps": {
-    "total": 14,
-    "resolved": 3,
-    "pending": 11,
-    "critical_resolved": ["GAP-01", "GAP-02", "GAP-03"]
-  },
-  "deployment_ready": true
-}
-```
-
----
-
-## Deployment Checklist
-
-El validador genera un checklist interactivo:
-
-```markdown
-# Deployment Checklist
-
-## Pre-Deployment
-
-- [ ] Todos los templates CloudFormation validados
-- [ ] AWS CLI configurado con credenciales válidas
-- [ ] SAM CLI instalado (para Lambda deployment)
-- [ ] Permisos IAM verificados:
-  - [ ] CloudFormation: CreateStack, UpdateStack
-  - [ ] EC2: CreateVpc, CreateSubnet (para VPC)
-  - [ ] RDS: CreateDBCluster, CreateDBProxy
-  - [ ] Lambda: CreateFunction, UpdateFunctionCode
-  - [ ] API Gateway: CreateRestApi
-  - [ ] S3: CreateBucket, PutBucketPolicy
-
-## Deployment Sequence
-
-### Fase 1: Persistencia
-- [ ] Deploy template-vpc.yaml (VPC + subnets)
-- [ ] Verificar VPC ID en outputs
-- [ ] Deploy template-rds.yaml (Aurora + RDS Proxy)
-- [ ] Verificar RDS Proxy endpoint
-
-### Fase 2: Strangler Fig
-- [ ] Deploy template-authorizer.yaml (Lambda Authorizer + DynamoDB token blacklist)
-- [ ] Verificar DynamoDB table creada
-- [ ] Deploy template-authorizer.yaml (Lambda Authorizer)
-- [ ] Verificar Lambda Authorizer ARN
-- [ ] Deploy template-api-gateway.yaml (API Gateway)
-- [ ] Verificar API Gateway URL
-
-### Fase 3: Uploads
-- [ ] Deploy template-s3.yaml (S3 bucket)
-- [ ] Verificar bucket CORS configurado
-- [ ] Deploy template-presigned-lambda.yaml (presigned URLs)
-- [ ] Verificar Lambda + API Gateway
-
-## Post-Deployment
-
-- [ ] Smoke tests: cada endpoint responde
-- [ ] Test E2E: flujo completo (auth → query → upload)
-- [ ] Monitoreo: CloudWatch Logs configurado
-- [ ] Alertas: SNS topics configurados (opcional)
-- [ ] Documentación: actualizar URLs de producción
-```
-
----
-
-## Gap Coverage Analysis
-
-### Gaps Críticos Resueltos
-
-| Gap ID | Descripción | Resuelto por | Template |
-|--------|-------------|--------------|----------|
-| GAP-01 | Connection pooling | RDS Proxy | template-rds.yaml |
-| GAP-02 | Local filesystem | S3 presigned URLs | template-s3.yaml |
-| GAP-03 | Token blacklist in-memory | DynamoDB TTL | template-authorizer.yaml |
-
-### Gaps No Críticos Pendientes
-
-Los siguientes gaps son **no bloqueantes** pero deben documentarse:
-
-- **AP-cross-blueprint** (12 endpoints): Requiere Lambda Layers o refactoring
-- Complejidad: Media
-- Impacto: Duplicación de código si no se resuelve
-- Recomendación: Implementar en sprint posterior
-
----
-
-## Optimizaciones aplicadas
-
-### 1. Validación rápida sin AWS CLI
-
-El validador puede funcionar **completamente offline** para validaciones básicas:
-- Parseo de YAML con módulos estándar
-- Validación de estructura JSON/YAML
-- Verificación de existencia de archivos
-- No requiere conexión a AWS
-
-### 2. Validación avanzada con AWS CLI (opcional)
-
-Si AWS CLI está disponible:
-```bash
-# Validar sintaxis CloudFormation
-aws cloudformation validate-template --template-body file://template.yaml
-
-# Detectar drift antes de desplegar
-aws cloudformation detect-stack-drift --stack-name <stack>
-```
-
-### 3. Reporte en múltiples formatos
-
-- **JSON** — Para CI/CD pipelines y procesamiento automatizado
-- **Markdown** — Para revisión humana y documentación
-- **Exit codes** — Para scripts de deployment:
-  - 0: Validación exitosa
-  - 1: Warnings (puede desplegarse)
-  - 2: Errores (NO desplegar)
 
 ---
 
@@ -387,78 +174,39 @@ aws cloudformation detect-stack-drift --stack-name <stack>
 - `migration-manifest.json`: total de endpoints, anti-patterns, gaps
 
 ### ⬅️ Consume desde Skill 02:
-- Templates de persistencia (VPC + RDS)
-- Validación de conexión string format
+- Las plantillas de `persistence/` (VPC, RDS y SSM) y los modelos adaptados, que usa `operations/seed_dev_data.py`
 
 ### ⬅️ Consume desde Skill 03:
-- Templates de Strangler Fig (API Gateway + Authorizer + DynamoDB)
-- Validación de routing rules
+- Las plantillas de `strangler/` (`template-api-gateway.yaml`, `template-authorizer.yaml`, `phases/` y `rollback/`) y el código del authorizer
 
 ### ⬅️ Consume desde Skill 04:
-- Templates de uploads (S3 + Lambda)
-- Validación de CORS configuration
+- Las plantillas de `uploads/` (`template-s3.yaml` y `template-presigned-lambda.yaml`) y el código de la función prefirmada
 
 ### ➡️ Produce para:
-- **CI/CD Pipelines:** validation-report.json con exit codes
-- **Deployment Scripts:** deployment-checklist.md
-- **Project Management:** gap-coverage.json para tracking
+- **CI/CD Pipelines:** `validation-report.json` y el código de salida (0 a 3)
+- **Deployment Scripts:** `deployment-checklist.md`
+- **Project Management:** `gap-coverage.json` para el seguimiento de las 14 brechas
+
+
+## Restricciones de compatibilidad
+
+- Solo valida infraestructura generada para monolitos Python con Flask y SQLAlchemy.
+- Solo genera y valida plantillas para AWS (CloudFormation y AWS SAM).
+- No refactoriza la lógica de negocio del monolito ni de los handlers.
+- No migra datos de producción: `seed_dev_data.py` es solo para bases de desarrollo.
 
 ---
 
 ## Limitaciones conocidas
 
-1. **Validación sintáctica solamente:** El validador NO despliega infraestructura. Solo verifica sintaxis y existencia de archivos.
-
-2. **Validación de IAM policies limitada:** No verifica que las policies IAM sean suficientes para el deployment real.
-
-3. **No valida runtime behavior:** No prueba que una Lambda funcione correctamente, solo que el código compile.
-
-4. **Dependencias entre stacks:** No valida el orden correcto de deployment (debe seguirse el deployment-checklist.md).
-
----
-
-## Troubleshooting
-
-### Error: "Template not found"
-
-**Causa:** Un Skill previo (2, 3, o 4) no se ejecutó
-
-**Solución:**
-```bash
-# Regenerar el template faltante
-python <SKILLS_DIR>/skill-0X-<nombre>/scripts/generate_<nombre>.py --manifest <manifest>
-
-# Volver a validar
-python <SKILL_DIR>/scripts/validate_infrastructure.py --manifest <manifest>
-```
-
-### Warning: "Output section missing"
-
-**Causa:** Template no exporta outputs (recomendado para inter-stack references)
-
-**Solución:**
-```yaml
-# Agregar sección Outputs al template
-Outputs:
-  VpcId:
-    Description: VPC ID
-    Value: !Ref VPC
-    Export:
-      Name: !Sub '${AWS::StackName}-VpcId'
-```
-
-### Error: "Lambda syntax error"
-
-**Causa:** Código Lambda tiene errores de sintaxis Python
-
-**Solución:**
-```bash
-# Validar sintaxis manualmente
-python -m py_compile serverless-output/uploads/presigned-function/lambda_function.py
-
-# Regenerar si es necesario
-python <SKILLS_DIR>/skill-04-uploads/scripts/generate_uploads.py --manifest <manifest>
-```
+1. **No despliega ni ejecuta lo generado.** El Validador solo lee, ejecuta `cfn-lint` y `sam validate --lint` y escribe reportes. No despliega, no ejecuta las pruebas generadas, `seed_dev_data.py` ni `sam local`, y no instrumenta los handlers.
+2. **Validación de IAM limitada.** No verifica que las políticas sean suficientes para el despliegue real.
+3. **No valida el comportamiento en ejecución.** No prueba que una Lambda funcione, solo que el código compile y declare sus dependencias.
+4. **Dependencias entre stacks.** No valida el orden de despliegue; debe seguirse `deployment-checklist.md`.
+5. **Decisión humana.** GAP-03 (revocación y modo de falla) y GAP-14 exigen una decisión humana y llegan como máximo a `parcial`.
+6. **Sin registro del API.** La etapa del API no tiene logging de ejecución ni de acceso porque la cuenta no tiene un rol de CloudWatch Logs de API Gateway (`cloudwatchRoleArn`); el trazado X-Ray sí está activo.
+7. **`sam local` sin comprobar de punta a punta.** Las plantillas usan `CodeUri` que `sam local` puede no resolver sin el paquete local.
+8. **Handlers de las pruebas generadas.** La ruta por defecto es una suposición (`functions/<modulo>/handler.py`); se cambia con `HANDLER_PATH_<MODULO>`.
 
 ---
 
@@ -466,7 +214,8 @@ python <SKILLS_DIR>/skill-04-uploads/scripts/generate_uploads.py --manifest <man
 
 - [CloudFormation Template Anatomy](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-anatomy.html)
 - [SAM CLI Validate](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-cli-command-reference-sam-validate.html)
-- [CFN-Lint](https://github.com/aws-cloudformation/cfn-lint) — Linter avanzado (no usado en este Skill)
+- [CFN-Lint](https://github.com/aws-cloudformation/cfn-lint) — Linter de plantillas de CloudFormation; el Validador lo ejecuta como programa externo
+
 
 ---
 

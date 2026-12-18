@@ -1,0 +1,804 @@
+# ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.
+#
+# Skill 05 (C05.4): observabilidad en CloudWatch y X-Ray de las funciones, el API y la base de datos de la
+# salida de los Skills 02 a 04. Los umbrales y la retención son parámetros; la guía OBSERVABILITY_GUIDE.md
+# los documenta con su valor por defecto. Despliéguela después de los stacks de los Skills 02 a 04 y antes de
+# la primera invocación de las funciones (ver la guía).
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 'Observabilidad en CloudWatch y X-Ray: alarmas, tableros, filtros de métricas y tema SNS - Skill 05'
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: 'taller'
+    Description: 'Nombre del entorno; debe coincidir con el de los stacks de los Skills 02 a 04, porque los nombres de los exports empiezan por este valor'
+  AlertEmail:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[^@\s]+@[^@\s]+$'
+    ConstraintDescription: 'Un correo válido o vacío'
+    Description: 'Correo que recibe las alarmas (SNS envía un mensaje de confirmación); vacío no crea la suscripción'
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653]
+    Description: 'Días de retención de los grupos de logs que crea esta plantilla (valores que acepta CloudWatch Logs)'
+  LogMetricsNamespace:
+    Type: String
+    Default: 'ServerlessMigration/Logs'
+    Description: 'Espacio de nombres de las métricas personalizadas que producen los filtros de métricas'
+  ErrorsThreshold:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: 'Errores de una función en 5 minutos a partir de los cuales se activa la alarma de errores'
+  ThrottlesThreshold:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: 'Invocaciones limitadas por concurrencia en 5 minutos que activan la alarma de limitación'
+  DurationP95ThresholdMs:
+    Type: Number
+    Default: 5000
+    MinValue: 0
+    Description: 'Duración p95 de una función, en milisegundos, que activa la alarma de duración; ajústela al Timeout y al acuerdo de nivel de servicio'
+  Api5xxThreshold:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: 'Respuestas 5XX del API en 5 minutos que activan la alarma del API'
+  ApiLatencyP95ThresholdMs:
+    Type: Number
+    Default: 3000
+    MinValue: 0
+    Description: 'Latencia p95 del API, en milisegundos, que activa la alarma de latencia'
+  ProxyConnectionsThreshold:
+    Type: Number
+    Default: 80
+    MinValue: 0
+    Description: 'Conexiones abiertas en el RDS Proxy que activan la alarma; ajústelo al max_connections de la base'
+  AuroraCapacityThreshold:
+    Type: Number
+    Default: 1.5
+    MinValue: 0
+    Description: 'Capacidad de Aurora Serverless, en ACU, que activa la alarma; ajústela cerca del MaxCapacity configurado'
+  ApiStageName:
+    Type: String
+    Default: 'prod'
+    Description: 'Nombre de la etapa del API que miden las alarmas; debe coincidir con la etapa desplegada'
+  PresignedUrlEnvironment:
+    Type: String
+    Default: 'dev'
+    Description: 'Valor de Environment de la plantilla de la función PresignedUrl; se usa en su nombre'
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, '']]
+
+Resources:
+  # Tema SNS que recibe las alarmas
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${EnvironmentName}-alertas'
+      DisplayName: !Sub '${EnvironmentName} alertas'
+  AlertSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+  # AuthFunction (módulo auth): alarmas, grupo de logs y filtro de métricas
+  AuthErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-auth-errores'
+      AlarmDescription: 'Errores del módulo auth en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Errors'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-AuthFunctionName'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ErrorsThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  AuthThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-auth-limitacion'
+      AlarmDescription: 'Invocaciones del módulo auth limitadas por la concurrencia en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Throttles'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-AuthFunctionName'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ThrottlesThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  AuthDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-auth-duracion'
+      AlarmDescription: 'Duración p95 del módulo auth por encima del umbral, en milisegundos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Duration'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-AuthFunctionName'
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref DurationP95ThresholdMs
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  AuthLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub
+        - '/aws/lambda/${FunctionName}'
+        - FunctionName:
+            Fn::ImportValue: !Sub '${EnvironmentName}-AuthFunctionName'
+      RetentionInDays: !Ref LogRetentionDays
+  AuthErrorLogsFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AuthLogGroup
+      FilterPattern: '?ERROR ?CRITICAL ?Traceback'
+      MetricTransformations:
+        - MetricName: AuthErrorLogs
+          MetricNamespace: !Ref LogMetricsNamespace
+          MetricValue: '1'
+  # ClientesFunction (módulo clientes): alarmas, grupo de logs y filtro de métricas
+  ClientesErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-clientes-errores'
+      AlarmDescription: 'Errores del módulo clientes en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Errors'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ClientesFunctionName'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ErrorsThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  ClientesThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-clientes-limitacion'
+      AlarmDescription: 'Invocaciones del módulo clientes limitadas por la concurrencia en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Throttles'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ClientesFunctionName'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ThrottlesThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  ClientesDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-clientes-duracion'
+      AlarmDescription: 'Duración p95 del módulo clientes por encima del umbral, en milisegundos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Duration'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ClientesFunctionName'
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref DurationP95ThresholdMs
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  ClientesLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub
+        - '/aws/lambda/${FunctionName}'
+        - FunctionName:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ClientesFunctionName'
+      RetentionInDays: !Ref LogRetentionDays
+  ClientesErrorLogsFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ClientesLogGroup
+      FilterPattern: '?ERROR ?CRITICAL ?Traceback'
+      MetricTransformations:
+        - MetricName: ClientesErrorLogs
+          MetricNamespace: !Ref LogMetricsNamespace
+          MetricValue: '1'
+  # ReportesFunction (módulo reportes): alarmas, grupo de logs y filtro de métricas
+  ReportesErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-reportes-errores'
+      AlarmDescription: 'Errores del módulo reportes en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Errors'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ReportesFunctionName'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ErrorsThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  ReportesThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-reportes-limitacion'
+      AlarmDescription: 'Invocaciones del módulo reportes limitadas por la concurrencia en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Throttles'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ReportesFunctionName'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ThrottlesThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  ReportesDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-reportes-duracion'
+      AlarmDescription: 'Duración p95 del módulo reportes por encima del umbral, en milisegundos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Duration'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ReportesFunctionName'
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref DurationP95ThresholdMs
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  ReportesLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub
+        - '/aws/lambda/${FunctionName}'
+        - FunctionName:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ReportesFunctionName'
+      RetentionInDays: !Ref LogRetentionDays
+  ReportesErrorLogsFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ReportesLogGroup
+      FilterPattern: '?ERROR ?CRITICAL ?Traceback'
+      MetricTransformations:
+        - MetricName: ReportesErrorLogs
+          MetricNamespace: !Ref LogMetricsNamespace
+          MetricValue: '1'
+  # ServiciosFunction (módulo servicios): alarmas, grupo de logs y filtro de métricas
+  ServiciosErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-servicios-errores'
+      AlarmDescription: 'Errores del módulo servicios en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Errors'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ServiciosFunctionName'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ErrorsThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  ServiciosThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-servicios-limitacion'
+      AlarmDescription: 'Invocaciones del módulo servicios limitadas por la concurrencia en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Throttles'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ServiciosFunctionName'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ThrottlesThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  ServiciosDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-servicios-duracion'
+      AlarmDescription: 'Duración p95 del módulo servicios por encima del umbral, en milisegundos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Duration'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ServiciosFunctionName'
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref DurationP95ThresholdMs
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  ServiciosLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub
+        - '/aws/lambda/${FunctionName}'
+        - FunctionName:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ServiciosFunctionName'
+      RetentionInDays: !Ref LogRetentionDays
+  ServiciosErrorLogsFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref ServiciosLogGroup
+      FilterPattern: '?ERROR ?CRITICAL ?Traceback'
+      MetricTransformations:
+        - MetricName: ServiciosErrorLogs
+          MetricNamespace: !Ref LogMetricsNamespace
+          MetricValue: '1'
+  # TransaccionesFunction (módulo transacciones): alarmas, grupo de logs y filtro de métricas
+  TransaccionesErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-transacciones-errores'
+      AlarmDescription: 'Errores del módulo transacciones en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Errors'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-TransaccionesFunctionName'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ErrorsThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  TransaccionesThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-transacciones-limitacion'
+      AlarmDescription: 'Invocaciones del módulo transacciones limitadas por la concurrencia en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Throttles'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-TransaccionesFunctionName'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ThrottlesThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  TransaccionesDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-transacciones-duracion'
+      AlarmDescription: 'Duración p95 del módulo transacciones por encima del umbral, en milisegundos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Duration'
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Fn::ImportValue: !Sub '${EnvironmentName}-TransaccionesFunctionName'
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref DurationP95ThresholdMs
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  TransaccionesLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub
+        - '/aws/lambda/${FunctionName}'
+        - FunctionName:
+            Fn::ImportValue: !Sub '${EnvironmentName}-TransaccionesFunctionName'
+      RetentionInDays: !Ref LogRetentionDays
+  TransaccionesErrorLogsFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref TransaccionesLogGroup
+      FilterPattern: '?ERROR ?CRITICAL ?Traceback'
+      MetricTransformations:
+        - MetricName: TransaccionesErrorLogs
+          MetricNamespace: !Ref LogMetricsNamespace
+          MetricValue: '1'
+  # AuthorizerFunction (función de apoyo): alarmas, grupo de logs y filtro de métricas
+  AuthorizerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-authorizer-errores'
+      AlarmDescription: 'Errores de la función AuthorizerFunction en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Errors'
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub '${EnvironmentName}-jwt-authorizer'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ErrorsThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  AuthorizerThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-authorizer-limitacion'
+      AlarmDescription: 'Invocaciones de la función AuthorizerFunction limitadas por la concurrencia en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Throttles'
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub '${EnvironmentName}-jwt-authorizer'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ThrottlesThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  AuthorizerDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-authorizer-duracion'
+      AlarmDescription: 'Duración p95 de la función AuthorizerFunction por encima del umbral, en milisegundos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Duration'
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub '${EnvironmentName}-jwt-authorizer'
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref DurationP95ThresholdMs
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  AuthorizerErrorLogsFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${EnvironmentName}-jwt-authorizer'
+      FilterPattern: '?ERROR ?CRITICAL ?Traceback'
+      MetricTransformations:
+        - MetricName: AuthorizerErrorLogs
+          MetricNamespace: !Ref LogMetricsNamespace
+          MetricValue: '1'
+  # PresignedUrlFunction (función de apoyo): alarmas, grupo de logs y filtro de métricas
+  PresignedUrlErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-presignedurl-errores'
+      AlarmDescription: 'Errores de la función PresignedUrlFunction en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Errors'
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub 'upload-presigned-url-${PresignedUrlEnvironment}'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ErrorsThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  PresignedUrlThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-presignedurl-limitacion'
+      AlarmDescription: 'Invocaciones de la función PresignedUrlFunction limitadas por la concurrencia en 5 minutos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Throttles'
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub 'upload-presigned-url-${PresignedUrlEnvironment}'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ThrottlesThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  PresignedUrlDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-presignedurl-duracion'
+      AlarmDescription: 'Duración p95 de la función PresignedUrlFunction por encima del umbral, en milisegundos.'
+      Namespace: AWS/Lambda
+      MetricName: 'Duration'
+      Dimensions:
+        - Name: FunctionName
+          Value: !Sub 'upload-presigned-url-${PresignedUrlEnvironment}'
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref DurationP95ThresholdMs
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  PresignedUrlLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/upload-presigned-url-${PresignedUrlEnvironment}'
+      RetentionInDays: !Ref LogRetentionDays
+  PresignedUrlErrorLogsFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref PresignedUrlLogGroup
+      FilterPattern: '?ERROR ?CRITICAL ?Traceback'
+      MetricTransformations:
+        - MetricName: PresignedUrlErrorLogs
+          MetricNamespace: !Ref LogMetricsNamespace
+          MetricValue: '1'
+  # Alarmas del API
+  Api5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-api-5xx'
+      AlarmDescription: !Sub
+        - 'Respuestas 5XX en 5 minutos del API ${ApiId}.'
+        - ApiId:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ApiId'
+      Namespace: AWS/ApiGateway
+      MetricName: '5XXError'
+      Dimensions:
+        - Name: ApiName
+          Value: !Sub '${EnvironmentName}-api'
+        - Name: Stage
+          Value: !Ref ApiStageName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref Api5xxThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  ApiLatencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-api-latencia'
+      AlarmDescription: !Sub
+        - 'Latencia p95 por encima del umbral, en milisegundos, del API ${ApiId}.'
+        - ApiId:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ApiId'
+      Namespace: AWS/ApiGateway
+      MetricName: 'Latency'
+      Dimensions:
+        - Name: ApiName
+          Value: !Sub '${EnvironmentName}-api'
+        - Name: Stage
+          Value: !Ref ApiStageName
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ApiLatencyP95ThresholdMs
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  # Alarmas de la capa de datos
+  ProxyConnectionsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-rds-proxy-conexiones'
+      AlarmDescription: 'Conexiones abiertas en el RDS Proxy por encima del umbral.'
+      Namespace: AWS/RDS
+      MetricName: 'DatabaseConnections'
+      Dimensions:
+        - Name: ProxyName
+          Value: !Select
+            - 0
+            - !Split
+              - '.'
+              - Fn::ImportValue: !Sub '${EnvironmentName}-DBProxyEndpoint'
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref ProxyConnectionsThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  AuroraCapacityAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${EnvironmentName}-aurora-capacidad'
+      AlarmDescription: 'Capacidad de Aurora Serverless (ACU) por encima del umbral.'
+      Namespace: AWS/RDS
+      MetricName: 'ServerlessDatabaseCapacity'
+      Dimensions:
+        - Name: DBClusterIdentifier
+          Value: !Select
+            - 0
+            - !Split
+              - '.'
+              - Fn::ImportValue: !Sub '${EnvironmentName}-DBClusterEndpoint'
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref AuroraCapacityThreshold
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+  # Tableros: uno por módulo y uno de plataforma
+  AuthDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${EnvironmentName}-auth'
+      DashboardBody: !Sub
+        - |
+          {
+            "widgets": [
+              {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {"title": "Invocaciones, errores y limitación", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${FunctionName}"], ["AWS/Lambda", "Errors", "FunctionName", "${FunctionName}"], ["AWS/Lambda", "Throttles", "FunctionName", "${FunctionName}"]]}},
+              {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {"title": "Duración en milisegundos", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Average", "period": 300, "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${FunctionName}", {"stat": "p95", "label": "p95"}], ["AWS/Lambda", "Duration", "FunctionName", "${FunctionName}", {"stat": "Average", "label": "Promedio"}]]}},
+              {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {"title": "Líneas de error en los logs", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["${LogMetricsNamespace}", "AuthErrorLogs"]]}},
+              {"type": "alarm", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "Estado de las alarmas", "alarms": ["arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-auth-errores", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-auth-limitacion", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-auth-duracion"]}}
+            ]
+          }
+        - FunctionName:
+            Fn::ImportValue: !Sub '${EnvironmentName}-AuthFunctionName'
+  ClientesDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${EnvironmentName}-clientes'
+      DashboardBody: !Sub
+        - |
+          {
+            "widgets": [
+              {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {"title": "Invocaciones, errores y limitación", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${FunctionName}"], ["AWS/Lambda", "Errors", "FunctionName", "${FunctionName}"], ["AWS/Lambda", "Throttles", "FunctionName", "${FunctionName}"]]}},
+              {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {"title": "Duración en milisegundos", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Average", "period": 300, "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${FunctionName}", {"stat": "p95", "label": "p95"}], ["AWS/Lambda", "Duration", "FunctionName", "${FunctionName}", {"stat": "Average", "label": "Promedio"}]]}},
+              {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {"title": "Líneas de error en los logs", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["${LogMetricsNamespace}", "ClientesErrorLogs"]]}},
+              {"type": "alarm", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "Estado de las alarmas", "alarms": ["arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-clientes-errores", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-clientes-limitacion", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-clientes-duracion"]}}
+            ]
+          }
+        - FunctionName:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ClientesFunctionName'
+  ReportesDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${EnvironmentName}-reportes'
+      DashboardBody: !Sub
+        - |
+          {
+            "widgets": [
+              {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {"title": "Invocaciones, errores y limitación", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${FunctionName}"], ["AWS/Lambda", "Errors", "FunctionName", "${FunctionName}"], ["AWS/Lambda", "Throttles", "FunctionName", "${FunctionName}"]]}},
+              {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {"title": "Duración en milisegundos", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Average", "period": 300, "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${FunctionName}", {"stat": "p95", "label": "p95"}], ["AWS/Lambda", "Duration", "FunctionName", "${FunctionName}", {"stat": "Average", "label": "Promedio"}]]}},
+              {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {"title": "Líneas de error en los logs", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["${LogMetricsNamespace}", "ReportesErrorLogs"]]}},
+              {"type": "alarm", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "Estado de las alarmas", "alarms": ["arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-reportes-errores", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-reportes-limitacion", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-reportes-duracion"]}}
+            ]
+          }
+        - FunctionName:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ReportesFunctionName'
+  ServiciosDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${EnvironmentName}-servicios'
+      DashboardBody: !Sub
+        - |
+          {
+            "widgets": [
+              {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {"title": "Invocaciones, errores y limitación", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${FunctionName}"], ["AWS/Lambda", "Errors", "FunctionName", "${FunctionName}"], ["AWS/Lambda", "Throttles", "FunctionName", "${FunctionName}"]]}},
+              {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {"title": "Duración en milisegundos", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Average", "period": 300, "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${FunctionName}", {"stat": "p95", "label": "p95"}], ["AWS/Lambda", "Duration", "FunctionName", "${FunctionName}", {"stat": "Average", "label": "Promedio"}]]}},
+              {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {"title": "Líneas de error en los logs", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["${LogMetricsNamespace}", "ServiciosErrorLogs"]]}},
+              {"type": "alarm", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "Estado de las alarmas", "alarms": ["arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-servicios-errores", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-servicios-limitacion", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-servicios-duracion"]}}
+            ]
+          }
+        - FunctionName:
+            Fn::ImportValue: !Sub '${EnvironmentName}-ServiciosFunctionName'
+  TransaccionesDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${EnvironmentName}-transacciones'
+      DashboardBody: !Sub
+        - |
+          {
+            "widgets": [
+              {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {"title": "Invocaciones, errores y limitación", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${FunctionName}"], ["AWS/Lambda", "Errors", "FunctionName", "${FunctionName}"], ["AWS/Lambda", "Throttles", "FunctionName", "${FunctionName}"]]}},
+              {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {"title": "Duración en milisegundos", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Average", "period": 300, "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${FunctionName}", {"stat": "p95", "label": "p95"}], ["AWS/Lambda", "Duration", "FunctionName", "${FunctionName}", {"stat": "Average", "label": "Promedio"}]]}},
+              {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {"title": "Líneas de error en los logs", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["${LogMetricsNamespace}", "TransaccionesErrorLogs"]]}},
+              {"type": "alarm", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "Estado de las alarmas", "alarms": ["arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-transacciones-errores", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-transacciones-limitacion", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-transacciones-duracion"]}}
+            ]
+          }
+        - FunctionName:
+            Fn::ImportValue: !Sub '${EnvironmentName}-TransaccionesFunctionName'
+  PlatformDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${EnvironmentName}-plataforma'
+      DashboardBody: !Sub
+        - |
+          {
+            "widgets": [
+              {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {"title": "API: solicitudes y errores", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["AWS/ApiGateway", "Count", "ApiName", "${EnvironmentName}-api", "Stage", "${ApiStageName}"], ["AWS/ApiGateway", "4XXError", "ApiName", "${EnvironmentName}-api", "Stage", "${ApiStageName}"], ["AWS/ApiGateway", "5XXError", "ApiName", "${EnvironmentName}-api", "Stage", "${ApiStageName}"]]}},
+              {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {"title": "API: latencia en milisegundos", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Average", "period": 300, "metrics": [["AWS/ApiGateway", "Latency", "ApiName", "${EnvironmentName}-api", "Stage", "${ApiStageName}", {"stat": "p95", "label": "p95"}], ["AWS/ApiGateway", "Latency", "ApiName", "${EnvironmentName}-api", "Stage", "${ApiStageName}", {"stat": "Average", "label": "Promedio"}]]}},
+              {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {"title": "RDS Proxy: conexiones", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Maximum", "period": 300, "metrics": [["AWS/RDS", "DatabaseConnections", "ProxyName", "${ProxyName}"]]}},
+              {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "Aurora: capacidad en ACU", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Maximum", "period": 300, "metrics": [["AWS/RDS", "ServerlessDatabaseCapacity", "DBClusterIdentifier", "${ClusterName}"]]}},
+              {"type": "metric", "x": 0, "y": 12, "width": 12, "height": 6, "properties": {"title": "Funciones de apoyo: errores y limitación", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "metrics": [["AWS/Lambda", "Errors", "FunctionName", "${EnvironmentName}-jwt-authorizer"], ["AWS/Lambda", "Throttles", "FunctionName", "${EnvironmentName}-jwt-authorizer"], ["AWS/Lambda", "Errors", "FunctionName", "upload-presigned-url-${PresignedUrlEnvironment}"], ["AWS/Lambda", "Throttles", "FunctionName", "upload-presigned-url-${PresignedUrlEnvironment}"]]}},
+              {"type": "metric", "x": 12, "y": 12, "width": 12, "height": 6, "properties": {"title": "Funciones de apoyo: duración p95 en milisegundos", "view": "timeSeries", "region": "${AWS::Region}", "stat": "Average", "period": 300, "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${EnvironmentName}-jwt-authorizer", {"stat": "p95", "label": "Authorizer"}], ["AWS/Lambda", "Duration", "FunctionName", "upload-presigned-url-${PresignedUrlEnvironment}", {"stat": "p95", "label": "PresignedUrl"}]]}},
+              {"type": "alarm", "x": 0, "y": 18, "width": 12, "height": 6, "properties": {"title": "Estado de las alarmas", "alarms": ["arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-api-5xx", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-api-latencia", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-rds-proxy-conexiones", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-aurora-capacidad", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-authorizer-errores", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-authorizer-limitacion", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-authorizer-duracion", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-presignedurl-errores", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-presignedurl-limitacion", "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-presignedurl-duracion"]}}
+            ]
+          }
+        - ProxyName: !Select
+            - 0
+            - !Split
+              - '.'
+              - Fn::ImportValue: !Sub '${EnvironmentName}-DBProxyEndpoint'
+          ClusterName: !Select
+            - 0
+            - !Split
+              - '.'
+              - Fn::ImportValue: !Sub '${EnvironmentName}-DBClusterEndpoint'
+
+Outputs:
+  AlertTopicArn:
+    Description: 'ARN del tema SNS que recibe las alarmas'
+    Value: !Ref AlertTopic

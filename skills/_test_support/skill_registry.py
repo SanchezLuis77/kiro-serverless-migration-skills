@@ -37,6 +37,23 @@ Campos de `SkillEntry`:
   manifest     manifiesto versionado que alimenta al Skill (por defecto el del Monolito_Referencia).
   monolith     directorio del monolito de referencia.
 
+Un Skill que valida la salida de otros (el Skill 05; tarea 16.14) no genera desde el manifiesto solo. Tres
+campos opcionales lo expresan sin cambiar nada para los Skills que no los usan (`workspace` vacío):
+  workspace    carpeta, relativa a `{work}`, que hace de espacio de trabajo con la disposición por defecto de
+               la cadena: `monolith/migration-manifest.json` y `serverless-output/`. Con ella, `{out}` es
+               `<workspace>/serverless-output` (la raíz que el diseño llama `serverless-output/`, de modo que las
+               rutas de la salida declarada son relativas a ella) y aparece el marcador `{ws}`.
+  upstream     pares (entrada, carpeta relativa al espacio de trabajo) de los Skills que `run_skill` ejecuta ANTES,
+               en ese orden, para producir lo que este Skill valida: cada uno con sus argumentos estándar, el
+               manifiesto que escribió el primero (`<ws>/monolith/migration-manifest.json`) en lugar del versionado
+               y la salida en su carpeta. La preparación parte de un espacio de trabajo vacío, no usa el lanzador de
+               red bloqueada (la prueba mide solo al Skill bajo prueba) y falla con el nombre del Skill que no
+               terminó bien. Lo que esa preparación deja bajo `{out}` son entradas: no cuentan como lo que el Skill
+               crea (`SkillRun.files` las excluye; `SkillRun.inputs` las lista).
+  tools_on_path  el Skill invoca programas externos (cfn-lint, sam) que localiza con `shutil.which`: el subproceso
+               lleva, al final de su `PATH`, la carpeta del intérprete, donde pip instala `cfn-lint` aunque el
+               entorno virtual no esté activado.
+
 El script se ejecuta como subproceso con el directorio temporal como directorio de trabajo, sin
 `PYTHONIOENCODING`, `PYTHONUTF8` ni `PYTHONPATH` (R26.1). Lo que el Skill crea es todo lo que
 queda bajo `{out}`.
@@ -45,11 +62,12 @@ Con `GATED_SKILLS` vacía, `gated_params()` entrega un único valor `None` y cad
 terminar sin comprobar nada: así la lista vacía no añade omisiones ni cambia la línea base.
 """
 import os
+import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Dict, FrozenSet, List, Mapping, Optional, Tuple
 
 import pytest
 
@@ -59,6 +77,14 @@ SPECS_DIR = REPO / ".kiro" / "specs"
 
 DEFAULT_MANIFEST = "monolith/migration-manifest.json"
 DEFAULT_MONOLITH = "monolith"
+
+#: Disposición por defecto de la cadena (R26.5): el manifiesto va en `<ws>/monolith/` y la salida de los Skills en
+#: `<ws>/serverless-output/`. Para un Skill con `workspace`, `{out}` es `<ws>/<OUTPUT_FOLDER>`.
+WORKSPACE_MANIFEST = "monolith/migration-manifest.json"
+OUTPUT_FOLDER = "serverless-output"
+
+#: Tiempo máximo, en segundos, de un subproceso cuando ni la llamada ni la entrada fijan otro.
+DEFAULT_TIMEOUT = 300
 
 #: Identificador de la única prueba que se genera mientras no hay Skills registrados.
 NO_SKILLS_ID = "sin-skills-registrados"
@@ -77,6 +103,11 @@ class SkillEntry:
     spec_folder: str = ""
     manifest: str = DEFAULT_MANIFEST
     monolith: str = DEFAULT_MONOLITH
+    # Skills que validan la salida de otros (ver la descripción del módulo). Valores por defecto: sin efecto.
+    workspace: str = ""
+    upstream: Tuple[Tuple["SkillEntry", str], ...] = ()
+    tools_on_path: bool = False
+    timeout: int = DEFAULT_TIMEOUT
 
     @property
     def skill_dir(self) -> Path:
@@ -98,6 +129,14 @@ class SkillEntry:
     def spec_dir(self) -> Path:
         return SPECS_DIR / (self.spec_folder or self.folder)
 
+    def workspace_dir(self, work: Path) -> Path:
+        """Espacio de trabajo del Skill (`{ws}`): `<work>/<workspace>`, o `work` si el Skill no tiene uno."""
+        return Path(work) / self.workspace if self.workspace else Path(work)
+
+    def output_dir(self, work: Path) -> Path:
+        """Carpeta de lo que el Skill crea (`{out}`): `<work>/out`, o `<workspace>/serverless-output` con `workspace`."""
+        return self.workspace_dir(work) / OUTPUT_FOLDER if self.workspace else Path(work) / "out"
+
     def command_args(self, work: Path, out: Path) -> List[str]:
         """Argumentos estándar con los marcadores resueltos."""
         values = {
@@ -105,6 +144,7 @@ class SkillEntry:
             "monolith": str(REPO / self.monolith),
             "out": str(out),
             "work": str(work),
+            "ws": str(self.workspace_dir(work)),
         }
         return [str(arg).format(**values) for arg in self.args]
 
@@ -218,8 +258,51 @@ SKILL_04 = SkillEntry(
     spec_folder="skill-04-uploads",
 )
 
+#: Skill 05 (tarea 16.14, rojo transversal). A diferencia de los Skills 02 a 04, no genera desde el manifiesto solo: valida
+#: la salida de los Skills 02 a 04 y genera la observabilidad y la operación sobre ella. La entrada lo expresa con
+#: `workspace` y `upstream` (ver la descripción del módulo): antes de cada ejecución del Validador, `run_skill` construye
+#: en `<work>/ws` la cadena 01 a 04 con la disposición por defecto, `monolith/migration-manifest.json` (Skill 01, con la
+#: fecha de análisis fija de `SKILL_01`) y `serverless-output/{persistence,strangler,uploads}/` (Skills 02, 03 y 04, con
+#: sus argumentos estándar, de modo que el nombre del bucket por defecto sale del hash del manifiesto), y a continuación
+#: ejecuta `validate_infrastructure.py --manifest <ws>/monolith/migration-manifest.json --output <out>/validation
+#: --generate all`, con `{out}` = `<ws>/serverless-output`. Lo que el Validador crea bajo `{out}` es el contrato de salida
+#: de `design.md` (secciones "Disposición de la salida" y "Skill 05"): `validation/validation-report.json`,
+#: `validation/validation-report.md`, `validation/deployment-checklist.md`, `validation/gap-coverage.json`,
+#: `observability/template-observability.yaml` más su guía y `operations/` (`events/<endpoint>.json`,
+#: `tests/test_handlers_<modulo>.py`, `tests/test_authorizer.py`, `tests/test_presigned_upload.py`, `seed_dev_data.py`,
+#: `env.json` y `LOCAL_DEV.md`). `SkillEntry` no declara las rutas esperadas: las fijan las pruebas del Skill
+#: (`test_s05_observability.py` y `test_s05_operations.py`, entre otras) y la Property 8 compara lo que dice `SKILL.md`
+#: con lo que el script crea (las salidas de los Skills 02 a 04 son entradas y no cuentan).
+#:
+#: El registro no pasa `--workspace` (por defecto es `manifest.parent.parent`, el espacio de trabajo de la cadena; decisión
+#: 3 de `docs/ITERACION_SKILL_05.md`) ni opción de fecha: el script no la tiene y los `.md` llevan la fecha solo en una
+#: línea que empiece por `Fecha de generación:` (D-16, decisión 7); los JSON llevan `_warning` y ninguna marca de tiempo.
+#: Un Skill que localiza cfn-lint y `sam` con `shutil.which` (decisión 11) necesita `tools_on_path`. El Validador ejecuta
+#: `sam validate --lint` real sobre las 7 plantillas esperadas (unos 8 s cada una): `timeout` sube a 900 s.
+#:
+#: Plantillas_Referencia (tarea 16.22; todavía no existen y su ausencia es el rojo): `template-observability` cubre
+#: `observability/template-observability.yaml` por la convención `<tipo>.reference.yaml`; `seed_dev_data.reference.py` y
+#: `env.reference.json` son la salida del script para el Monolito_Referencia y `test_the_expected_reference_files_exist_in_templates`
+#: solo comprueba que existan (cfn-lint solo revisa las `.yaml`). `gap-matrix.json` ya existe y la comprueba `test_gap_matrix.py`.
+SKILL_05 = SkillEntry(
+    folder="skill-05-validator",
+    script="validate_infrastructure.py",
+    args=("--manifest", "{ws}/" + WORKSPACE_MANIFEST, "--output", "{out}/validation", "--generate", "all"),
+    templates=("template-observability.reference.yaml", "seed_dev_data.reference.py", "env.reference.json"),
+    spec_folder="skill-05-validator",
+    workspace="ws",
+    upstream=(
+        (SKILL_01, "monolith"),
+        (SKILL_02, OUTPUT_FOLDER + "/persistence"),
+        (SKILL_03, OUTPUT_FOLDER + "/strangler"),
+        (SKILL_04, OUTPUT_FOLDER + "/uploads"),
+    ),
+    tools_on_path=True,
+    timeout=900,
+)
+
 #: Skills que ya tienen puerta de salida. Se llena en la tarea "Registrar el Skill" de cada bloque.
-GATED_SKILLS: List[SkillEntry] = [SKILL_01, SKILL_02, SKILL_03, SKILL_04]
+GATED_SKILLS: List[SkillEntry] = [SKILL_01, SKILL_02, SKILL_03, SKILL_04, SKILL_05]
 
 
 def gated_params() -> list:
@@ -268,10 +351,13 @@ class SkillRun:
     returncode: int
     stdout: str
     stderr: str
+    #: Archivos bajo `out` que dejó la preparación previa (`SkillEntry.upstream`), no el Skill: vacío si no la hay.
+    inputs: FrozenSet[str] = frozenset()
 
     @property
     def files(self) -> List[str]:
-        return created_files(self.out)
+        """Archivos que el Skill creó bajo `out` (sin los que dejó la preparación previa)."""
+        return [rel for rel in created_files(self.out) if rel not in self.inputs]
 
     def path(self, relative: str) -> Path:
         return self.out / relative
@@ -292,19 +378,59 @@ class SkillRun:
         return self
 
 
+def skill_env(entry: SkillEntry, extra: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+    """`child_env(extra)` y, si el Skill invoca programas externos (`tools_on_path`), la carpeta del intérprete al final del `PATH`."""
+    env = child_env(extra)
+    if entry.tools_on_path:
+        key = next((name for name in env if name.upper() == "PATH"), "PATH")
+        folders = [folder for folder in env.get(key, "").split(os.pathsep) if folder]
+        interpreter = str(Path(sys.executable).parent)
+        if interpreter not in folders:
+            folders.append(interpreter)
+        env[key] = os.pathsep.join(folders)
+    return env
+
+
+def prepare_upstream(entry: SkillEntry, work: Path, *, env: Optional[Mapping[str, str]] = None,
+                     timeout: int = DEFAULT_TIMEOUT) -> FrozenSet[str]:
+    """
+    Construye lo que un Skill que valida salida ajena necesita (`SkillEntry.upstream`): parte de un espacio de trabajo
+    vacío y ejecuta, en orden, cada Skill previo con sus argumentos estándar, con el manifiesto que escribió el primero
+    en lugar del versionado y la salida en su carpeta del espacio de trabajo. Devuelve las rutas (relativas a `{out}`)
+    de lo que quedó bajo `{out}`, que son las entradas del Skill. Falla con el nombre del Skill que no terminó bien.
+    """
+    ws = entry.workspace_dir(work)
+    if ws.exists():
+        shutil.rmtree(ws)
+    manifest = ws / WORKSPACE_MANIFEST
+    for upstream, relative in entry.upstream:
+        step = replace(upstream, manifest=str(manifest))
+        argv = [sys.executable, str(step.script_path), *step.command_args(work, ws / relative)]
+        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              cwd=str(work), env=child_env(env), timeout=timeout)
+        assert proc.returncode == 0, (
+            f"{entry.folder}: la preparación con {upstream.folder} terminó con código {proc.returncode}: "
+            f"{' '.join(argv)}\nstdout: ...{proc.stdout[-800:]}\nstderr: ...{proc.stderr[-800:]}")
+    return frozenset(created_files(entry.output_dir(work)))
+
+
 def run_skill(entry: SkillEntry, work: Path, *, launcher: Optional[Path] = None,
-              env: Optional[Mapping[str, str]] = None, timeout: int = 300) -> SkillRun:
+              env: Optional[Mapping[str, str]] = None, timeout: Optional[int] = None) -> SkillRun:
     """
     Ejecuta el script del Skill con sus argumentos estándar.
 
-    La salida queda en `<work>/out` y el directorio de trabajo del subproceso es `work`, de modo
-    que cualquier ruta por defecto que el script escriba no toca el repositorio. Con `launcher`,
-    el script se ejecuta a través de ese programa (`python launcher.py <script> <args...>`).
+    La salida queda en `<work>/out` (o, con `workspace`, en `<work>/<workspace>/serverless-output`) y el directorio de
+    trabajo del subproceso es `work`, de modo que cualquier ruta por defecto que el script escriba no toca el
+    repositorio. Con `launcher`, el script se ejecuta a través de ese programa (`python launcher.py <script> <args...>`).
+    Si el Skill tiene `upstream`, antes se ejecuta la preparación (`prepare_upstream`, sin el lanzador). `timeout`, en
+    segundos, vale para el Skill y para cada Skill de la preparación; por defecto, el de la entrada.
     """
     work = Path(work)
     work.mkdir(parents=True, exist_ok=True)
-    out = work / "out"
+    out = entry.output_dir(work)
+    limit = timeout or entry.timeout
     assert entry.script_path.is_file(), f"El script de entrada no existe: {entry.script_path}"
+    inputs = prepare_upstream(entry, work, env=env, timeout=limit) if entry.upstream else frozenset()
 
     argv = [sys.executable]
     if launcher is not None:
@@ -313,5 +439,5 @@ def run_skill(entry: SkillEntry, work: Path, *, launcher: Optional[Path] = None,
     argv.extend(entry.command_args(work, out))
 
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          cwd=str(work), env=child_env(env), timeout=timeout)
-    return SkillRun(entry, work, out, tuple(argv), proc.returncode, proc.stdout, proc.stderr)
+                          cwd=str(work), env=skill_env(entry, env), timeout=limit)
+    return SkillRun(entry, work, out, tuple(argv), proc.returncode, proc.stdout, proc.stderr, inputs)

@@ -21,6 +21,14 @@ las fases 1 a N, el rollback, el cómputo y el authorizer, cuando existan) y com
   5. Skill 04 (tarea 13.9, cuando está registrado): la función prefirmada importa exactamente `BucketName` y
      `BucketArn` de la pila del bucket (fila 5 de la tabla) y nada de otro Skill: el ARN del authorizer del Skill 03
      llega como parámetro `AuthorizerFunctionArn`, no por `Fn::ImportValue` (R25.2).
+  6. Skill 05 (tarea 16.14, cuando está registrado): la plantilla de observabilidad
+     (`observability/template-observability.yaml`) importa `ApiId` y un `<Modulo>FunctionName` por cada función que
+     exporta la fase final del Skill 03 (fila 4 de la tabla) y `DBProxyEndpoint` y `DBClusterEndpoint` (fila 2), que son
+     los exports cuyo consumidor, según el diseño, es la observabilidad del Skill 05; todo lo que importa lo exporta una
+     plantilla de los Skills 02 a 04 (comprobación 1) y, si exporta algo, ninguna pila lo repite (comprobación 3) y
+     ninguna plantilla de los Skills 02 a 04 lo importa (la comprobación 1 solo les ofrece sus exports y los de los Skills
+     anteriores). Solo se tienen en cuenta los archivos que el Skill 05 crea (`SkillRun.files`): su preparación deja bajo
+     `serverless-output/` copias de las salidas de los Skills 02 a 04 que no son plantillas del Skill 05.
 
 Controles del arnés (`test_control_*`): con plantillas sintéticas en memoria demuestran que cada comprobación
 detecta lo que debe (una importación sin export, un entorno escrito a mano, un nombre irresoluble, un
@@ -48,20 +56,21 @@ import copy
 import json
 import re
 import warnings
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import pytest
 
 from _test_support import cfn
 from _test_support.skill_registry import (
-    DEFAULT_MANIFEST, GATED_SKILLS, REPO, SKILL_02, SKILL_03, SKILL_04, SPECS_DIR, SkillEntry, run_skill,
+    DEFAULT_MANIFEST, GATED_SKILLS, REPO, SKILL_02, SKILL_03, SKILL_04, SKILL_05, SPECS_DIR, SkillEntry, run_skill,
 )
 
 SKILL_02_FOLDER = "skill-02-persistence"
 SKILL_03_FOLDER = SKILL_03.folder  # la entrada del registro es la única definición del Skill 03 (tarea 10.23)
 SKILL_04_FOLDER = SKILL_04.folder  # ídem para el Skill 04 (tarea 13.9): sin entradas locales duplicadas
+SKILL_05_FOLDER = SKILL_05.folder  # ídem para el Skill 05 (tarea 16.14)
 
 #: Marcador con que se sustituye `${AWS::StackName}` (que `cfn.resolve` no conoce) al resolver nombres.
 STACK_NAME = "<AWS::StackName>"
@@ -114,13 +123,20 @@ def providers_for(skill: str, templates: Sequence[Tpl]) -> List[Tpl]:
     return [tpl for tpl in templates if skill_number(tpl.skill) <= limit]
 
 
-def collect(skill: str, out: Path) -> List[Tpl]:
-    """Todas las plantillas `*.yaml` / `*.yml` bajo `out`, en cualquier subcarpeta."""
+def collect(skill: str, out: Path, files: Optional[Iterable[str]] = None) -> List[Tpl]:
+    """
+    Todas las plantillas `*.yaml` / `*.yml` bajo `out`, en cualquier subcarpeta. Con `files` (rutas relativas a `out`),
+    solo las de esa lista: un Skill con preparación previa (el 05) deja bajo `out` las salidas de los Skills 02 a 04, que
+    no son suyas, y `SkillRun.files` las excluye.
+    """
     found: List[Tpl] = []
+    wanted = None if files is None else {str(rel) for rel in files}
     for path in sorted(Path(out).rglob("*")):
         if not (path.is_file() and path.suffix.lower() in (".yaml", ".yml")):
             continue
         rel = path.relative_to(out).as_posix()
+        if wanted is not None and rel not in wanted:
+            continue
         try:
             template = cfn.load_template(path)
         except Exception as exc:  # YAML ilegible: es un hallazgo de la salida, no un error de la prueba
@@ -137,9 +153,20 @@ def later_entries() -> List[SkillEntry]:
 
 @dataclass(frozen=True, eq=False)
 class Outputs:
-    """Salida de un escenario: las plantillas de los Skills 02, 03 y los registrados 04 y 05."""
+    """
+    Salida de un escenario: las plantillas de los Skills 02, 03 y los registrados 04 y 05. `failed` guarda, por carpeta de
+    Skill, por qué un Skill de los registrados 04 y 05 no terminó bien (sin sus plantillas); lo informan las pruebas de ese
+    Skill y no las de los demás.
+    """
     scenario: str
     templates: List[Tpl]
+    failed: Dict[str, str] = field(default_factory=dict)
+
+
+def assert_ran(outputs: Outputs, skill: str) -> None:
+    """Falla, con el motivo, si el Skill (04 o 05) no terminó bien y por eso no hay sus plantillas que comprobar."""
+    assert skill not in outputs.failed, (
+        f"{skill} no terminó bien con sus argumentos estándar y no se pudo comprobar su contrato:\n{outputs.failed[skill]}")
 
 
 def three_targets_manifest(base: Dict[str, Any]) -> Dict[str, Any]:
@@ -172,10 +199,19 @@ def skill_outputs(standard_run, tmp_path_factory) -> Dict[str, Outputs]:
       tres-destinos  el mismo manifiesto con un endpoint `fargate` y otro `app_runner`.
     Los Skills 02, 04 y 05, y el escenario `referencia` del Skill 03, reutilizan la ejecución estándar de la
     sesión (`standard_run`); `tres-destinos` ejecuta la entrada `SKILL_03` del registro con el manifiesto derivado.
+    Si un Skill de los registrados 04 y 05 no termina bien, su motivo queda en `Outputs.failed` y el resto de los
+    Skills se comprueba igual: el fallo lo informan las pruebas de ese Skill, no las de los demás (un fallo del Skill 05
+    en la fase roja no debe tumbar los contratos de los Skills 02 a 04).
     """
     shared = collect(SKILL_02_FOLDER, standard_run(SKILL_02).out)
+    failed: Dict[str, str] = {}
     for entry in later_entries():
-        shared += collect(entry.folder, standard_run(entry).out)
+        try:
+            run = standard_run(entry)
+        except AssertionError as exc:
+            failed[entry.folder] = str(exc)
+            continue
+        shared += collect(entry.folder, run.out, run.files)
 
     base = json.loads((REPO / DEFAULT_MANIFEST).read_text(encoding="utf-8-sig"))
     derived = tmp_path_factory.mktemp("manifest-three-targets") / "manifest-three-targets.json"
@@ -188,7 +224,7 @@ def skill_outputs(standard_run, tmp_path_factory) -> Dict[str, Outputs]:
         "referencia": standard_run(SKILL_03),
         "tres-destinos": run_skill(three_targets, tmp_path_factory.mktemp("skill-03-tres-destinos")).require_success(),
     }
-    return {name: Outputs(name, shared + collect(SKILL_03_FOLDER, run.out)) for name, run in runs.items()}
+    return {name: Outputs(name, shared + collect(SKILL_03_FOLDER, run.out), dict(failed)) for name, run in runs.items()}
 
 
 # ---------------------------------------------------------------------------
@@ -435,6 +471,45 @@ def bucket_contract_problems(templates: Sequence[Tpl], env: Optional[str]) -> Li
     return problems
 
 
+#: Skill 05 (tarea 16.14): la plantilla de observabilidad y los exports que `test_s05_observability.py` y el diseño
+#: (C05.4, filas 2 y 4 de la tabla) le asignan como consumidora.
+OBSERVABILITY_TEMPLATE = "observability/template-observability.yaml"
+DATABASE_EXPORTS = ("DBProxyEndpoint", "DBClusterEndpoint")
+PHASE_TEMPLATE = re.compile(r"phases/template-api-phase-(\d+)\.yaml")
+
+
+def final_phase(templates: Sequence[Tpl]) -> Optional[Tpl]:
+    """Plantilla de la fase de número más alto del Skill 03 (la que define todas las funciones de módulo), o None."""
+    phases = [tpl for tpl in ROW_PHASES.exporter_templates(templates) if PHASE_TEMPLATE.fullmatch(tpl.rel)]
+    return max(phases, key=lambda tpl: int(PHASE_TEMPLATE.fullmatch(tpl.rel).group(1)), default=None)
+
+
+def observability_contract_problems(templates: Sequence[Tpl], env: Optional[str]) -> List[str]:
+    """
+    Problemas del contrato de la observabilidad (Skill 05): el Skill debe generar una sola
+    `observability/template-observability.yaml` y esta debe importar, con `Fn::ImportValue`, `ApiId` y un
+    `<Modulo>FunctionName` por cada función de módulo que exporta la fase final del Skill 03 (fila 4 de la tabla), y
+    `DBProxyEndpoint` y `DBClusterEndpoint` de `template-rds.yaml` (fila 2). Que cada nombre importado exista y esté
+    documentado en la tabla lo comprueban las pruebas 1 y 2 para el Skill 05; esta comprueba que no falte ninguno.
+    """
+    own = [tpl for tpl in of_skill(templates, SKILL_05_FOLDER) if tpl.rel == OBSERVABILITY_TEMPLATE]
+    if len(own) != 1:
+        return [f"el Skill {SKILL_05_FOLDER} generó {len(own)} plantillas '{OBSERVABILITY_TEMPLATE}' (se esperaba una)"]
+    observability = own[0]
+    final = final_phase(templates)
+    if final is None:
+        return [f"fila 4: el Skill {SKILL_03_FOLDER} no generó plantillas de fase ('phases/template-api-phase-<k>.yaml')"]
+    contract_env = reference_environment(templates, env)
+    function_export = re.compile(re.escape(f"{contract_env}-") + "[A-Za-z0-9]+FunctionName")
+    exported, problems = names_of("exports", final, env)
+    imported, errors = names_of("imports", observability, env)
+    expected = ({f"{contract_env}-ApiId"} | {name for name in exported if function_export.fullmatch(name)}
+                | {f"{contract_env}-{name}" for name in DATABASE_EXPORTS})
+    problems = problems + errors + [f"{observability.label} no importa '{name}' (importa: {imported})"
+                                    for name in sorted(expected - set(imported))]
+    return problems
+
+
 # ---------------------------------------------------------------------------
 # Parametrización
 # ---------------------------------------------------------------------------
@@ -467,9 +542,11 @@ SCENARIO_PARAMS = [pytest.param("referencia"), pytest.param("tres-destinos")]
 def test_every_import_value_is_exported_by_a_template_of_the_same_or_an_earlier_skill(consumer, env, skill_outputs):
     """**Validates: Requirements 10.1, 12.1**"""
     skill, scenario = consumer
-    templates = skill_outputs[scenario].templates
+    outputs = skill_outputs[scenario]
+    assert_ran(outputs, skill)
+    templates = outputs.templates
     consumers = of_skill(templates, skill)
-    if skill in (SKILL_02_FOLDER, SKILL_03_FOLDER):
+    if skill in (SKILL_02_FOLDER, SKILL_03_FOLDER, SKILL_05_FOLDER):
         # Que la prueba no pase vacía: estos Skills generan plantillas y estas importan nombres de otras pilas.
         assert consumers, f"{skill} no generó ninguna plantilla *.yaml"
         assert any(names_of("imports", tpl, env)[0] for tpl in consumers), (
@@ -483,7 +560,11 @@ def test_every_import_value_is_exported_by_a_template_of_the_same_or_an_earlier_
 def test_every_import_value_follows_the_design_contract_table(consumer, env, skill_outputs):
     """**Validates: Requirements 10.1, 12.1**"""
     skill, scenario = consumer
-    templates = skill_outputs[scenario].templates
+    outputs = skill_outputs[scenario]
+    assert_ran(outputs, skill)
+    templates = outputs.templates
+    if skill == SKILL_05_FOLDER:
+        assert of_skill(templates, skill), f"{skill} no generó ninguna plantilla *.yaml: no hay contrato que comprobar"
     problems = import_contract_problems(of_skill(templates, skill), templates, ACTIVE_ROWS, env)
     assert problems == [], "\n".join(problems)
 
@@ -528,6 +609,15 @@ def test_the_fargate_template_takes_the_vpc_outputs_by_import_or_by_parameter(sk
 def test_the_presigned_function_imports_exactly_the_bucket_name_and_arn_the_s3_template_exports(env, skill_outputs):
     """**Validates: Requirements 14.2, 25.2**"""
     problems = bucket_contract_problems(skill_outputs["referencia"].templates, env)
+    assert problems == [], "\n".join(problems)
+
+
+@pytest.mark.parametrize("env", ENVIRONMENTS)
+def test_the_observability_template_imports_the_api_id_and_the_function_names_the_final_phase_exports(env, skill_outputs):
+    """**Validates: Requirements 10.1, 17.1, 25.2**"""
+    outputs = skill_outputs["referencia"]
+    assert_ran(outputs, SKILL_05_FOLDER)
+    problems = observability_contract_problems(outputs.templates, env)
     assert problems == [], "\n".join(problems)
 
 
@@ -784,6 +874,97 @@ def test_control_bucket_contract_flags_a_bucket_template_that_lacks_an_export_or
     absent = bucket_contract_problems([function], None)
     assert len(absent) == 1 and "generó 0 plantillas 'template-s3.yaml'" in absent[0], absent
     assert len(bucket_contract_problems([], None)) == 2
+
+
+OBSERVABILITY_IMPORTS = ["ApiId", "AuthFunctionName", "ClientesFunctionName", "DBProxyEndpoint", "DBClusterEndpoint"]
+
+
+def _phase(number: int, modules: Sequence[str]) -> Tpl:
+    exports = [_sub("${EnvironmentName}-ApiId")] + [_sub(f"${{EnvironmentName}}-{name}FunctionName") for name in modules]
+    return synthetic(SKILL_03_FOLDER, f"phases/template-api-phase-{number}.yaml", exports=exports)
+
+
+def _observability(names: Sequence[str], rel: str = OBSERVABILITY_TEMPLATE) -> Tpl:
+    return synthetic(SKILL_05_FOLDER, rel, imports=[_sub("${EnvironmentName}-" + name) for name in names])
+
+
+PHASES = [_phase(1, ["Auth"]), _phase(2, ["Auth", "Clientes"])]
+
+
+def test_control_observability_contract_accepts_the_template_that_imports_what_the_final_phase_exports():
+    for env in ("taller", ALT_ENVIRONMENT):
+        assert observability_contract_problems(PHASES + [_observability(OBSERVABILITY_IMPORTS)], env) == []
+
+
+@pytest.mark.parametrize("missing, expected", [
+    ("ApiId", "no importa 'taller-ApiId'"),
+    ("ClientesFunctionName", "no importa 'taller-ClientesFunctionName'"),
+    ("DBProxyEndpoint", "no importa 'taller-DBProxyEndpoint'"),
+    ("DBClusterEndpoint", "no importa 'taller-DBClusterEndpoint'"),
+], ids=["sin-ApiId", "sin-nombre-de-funcion-de-la-fase-final", "sin-DBProxyEndpoint", "sin-DBClusterEndpoint"])
+def test_control_observability_contract_flags_an_export_the_template_does_not_import(missing, expected):
+    names = [name for name in OBSERVABILITY_IMPORTS if name != missing]
+    problems = observability_contract_problems(PHASES + [_observability(names)], "taller")
+    assert len(problems) == 1 and expected in problems[0], problems
+
+
+def test_control_observability_contract_takes_the_function_names_from_the_final_phase_and_not_from_an_earlier_one():
+    only_the_first_phase = observability_contract_problems([PHASES[0], _observability(["ApiId", "AuthFunctionName",
+                                                                                        "DBProxyEndpoint", "DBClusterEndpoint"])], "taller")
+    assert only_the_first_phase == []
+    with_the_second = observability_contract_problems(PHASES + [_observability(["ApiId", "AuthFunctionName",
+                                                                                 "DBProxyEndpoint", "DBClusterEndpoint"])], "taller")
+    assert len(with_the_second) == 1 and "ClientesFunctionName" in with_the_second[0], with_the_second
+
+
+def test_control_observability_contract_flags_a_hardcoded_environment_under_another_environment():
+    hardcoded = synthetic(SKILL_05_FOLDER, OBSERVABILITY_TEMPLATE,
+                          imports=["taller-" + name for name in OBSERVABILITY_IMPORTS])
+    assert observability_contract_problems(PHASES + [hardcoded], "taller") == []
+    problems = observability_contract_problems(PHASES + [hardcoded], ALT_ENVIRONMENT)
+    assert len(problems) == len(OBSERVABILITY_IMPORTS) and all("no importa 'staging-" in p for p in problems), problems
+
+
+def test_control_observability_contract_flags_a_missing_template_a_duplicate_a_missing_phase_and_an_unresolvable_name():
+    absent = observability_contract_problems(PHASES, "taller")
+    assert len(absent) == 1 and "generó 0 plantillas" in absent[0], absent
+    twice = observability_contract_problems(PHASES + [_observability(OBSERVABILITY_IMPORTS),
+                                                      _observability(OBSERVABILITY_IMPORTS)], "taller")
+    assert len(twice) == 1 and "generó 2 plantillas" in twice[0], twice
+    elsewhere = observability_contract_problems(PHASES + [_observability(OBSERVABILITY_IMPORTS, "template-observability.yaml")], "taller")
+    assert len(elsewhere) == 1 and "generó 0 plantillas" in elsewhere[0], elsewhere
+    no_phases = observability_contract_problems([_observability(OBSERVABILITY_IMPORTS)], "taller")
+    assert len(no_phases) == 1 and "no generó plantillas de fase" in no_phases[0], no_phases
+    unresolvable = synthetic(SKILL_05_FOLDER, OBSERVABILITY_TEMPLATE, imports=[{"Fn::Join": ["-", ["taller", "ApiId"]]}]
+                             + [_sub("${EnvironmentName}-" + name) for name in OBSERVABILITY_IMPORTS[1:]])
+    problems = observability_contract_problems(PHASES + [unresolvable], "taller")
+    assert any("no pudo resolver" in p for p in problems) and any("no importa 'taller-ApiId'" in p for p in problems), problems
+
+
+def test_control_a_skill_05_template_that_imports_a_name_no_earlier_skill_exports_is_flagged():
+    """La importación de `AuthorizerFunctionName` (que el Skill 03 no exporta) la detecta la comprobación 1 sobre el Skill 05."""
+    authorizer = synthetic(SKILL_03_FOLDER, "template-authorizer.yaml", exports=[_sub("${EnvironmentName}-AuthorizerFunctionArn")])
+    rds = synthetic(SKILL_02_FOLDER, "template-rds.yaml",
+                    exports=[_sub("${EnvironmentName}-DBProxyEndpoint"), _sub("${EnvironmentName}-DBClusterEndpoint")])
+    obs = _observability(OBSERVABILITY_IMPORTS + ["AuthorizerFunctionName"])
+    problems = unexported_imports([obs], providers_for(SKILL_05_FOLDER, PHASES + [authorizer, rds, obs]), "taller")
+    assert len(problems) == 1 and "taller-AuthorizerFunctionName" in problems[0], problems
+    # Un Skill anterior no puede importar lo que exporta el Skill 05.
+    exporter = synthetic(SKILL_05_FOLDER, OBSERVABILITY_TEMPLATE, exports=[_sub("${EnvironmentName}-AlarmTopicArn")])
+    importer = synthetic(SKILL_03_FOLDER, "template-api-gateway.yaml", imports=[_sub("${EnvironmentName}-AlarmTopicArn")])
+    problems = unexported_imports([importer], providers_for(SKILL_03_FOLDER, [exporter, importer]), "taller")
+    assert len(problems) == 1 and "taller-AlarmTopicArn" in problems[0], problems
+
+
+def test_control_the_templates_of_skill_05_come_from_its_own_files_and_not_from_its_prepared_inputs(tmp_path):
+    """`collect` con `files` ignora las plantillas que la preparación del Skill dejó bajo `out` (los Skills 02 a 04)."""
+    for rel in ("persistence/template-vpc.yaml", OBSERVABILITY_TEMPLATE):
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("Resources: {}\n", encoding="utf-8")
+    assert sorted(tpl.rel for tpl in collect(SKILL_05_FOLDER, tmp_path)) == [OBSERVABILITY_TEMPLATE, "persistence/template-vpc.yaml"]
+    assert [tpl.rel for tpl in collect(SKILL_05_FOLDER, tmp_path, [OBSERVABILITY_TEMPLATE])] == [OBSERVABILITY_TEMPLATE]
+    assert collect(SKILL_05_FOLDER, tmp_path, []) == []
 
 
 def test_control_detects_a_renamed_import_in_the_real_skill_03_api_template(skill_outputs):
