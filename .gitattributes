@@ -9,3 +9,9 @@ skills/*/templates/*.reference.* text eol=lf
 # Los fixtures JSON de las pruebas se comparan byte a byte (sin CRLF): fijar LF evita que
 # core.autocrlf=true los convierta al sacarlos del repositorio en Windows.
 skills/*/scripts/tests/fixtures/*.json text eol=lf
+# Las pruebas de los módulos auxiliares del Skill 05 leen el archivo fuente y exigen que no tenga CR
+# (LF): fijarlo evita que core.autocrlf=true los convierta a CRLF al sacarlos del repositorio en Windows.
+skills/skill-05-validator/scripts/gap_tracking.py text eol=lf
+skills/skill-05-validator/scripts/observability.py text eol=lf
+skills/skill-05-validator/scripts/operations.py text eol=lf
+skills/skill-05-validator/scripts/template_inventory.py text eol=lf
