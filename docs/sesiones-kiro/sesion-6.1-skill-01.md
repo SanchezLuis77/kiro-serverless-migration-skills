@@ -10,6 +10,7 @@ Registro de la sesión de prueba del Skill 01 (FAS-3, R25.4). La ejecutó el usu
 | Prompt | `Analiza el monolito Flask de monolith/ con el Skill 01` |
 | Activación | automática: Kiro cargó el Skill (`Loaded skill: skill-01-analyzer`) sin que el usuario escribiera `/skill-01-analyzer` |
 | Proyecto | carpeta creada a mano con los archivos de `monolith-limpio.zip` (37 archivos bajo `monolith/`, sin `serverless_taller/` ni manifiestos; SHA-256 del zip `7B913769AAC6C9BAAAD8147BBE8E99BDB7564CC373DEC322488440159C9FFE5C`) |
+| Importación del Skill | por la URL del repositorio en GitHub: `https://github.com/SanchezLuis77/kiro-serverless-migration-skills/tree/main/skills/skill-01-analyzer` |
 | Ubicación del Skill | carpeta global `~\.kiro\skills\skill-01-analyzer\` (la ruta que usó el comando) |
 | Versión de los Skills | rama `main`; el último commit del repositorio al momento de la sesión era `55c79d3` |
 | Archivos producidos | `monolith/migration-manifest.json` |
@@ -48,7 +49,7 @@ Las cifras coinciden con las del Monolito_Referencia: 29 endpoints, 28 a Lambda,
 
 1. **Restricción de compatibilidad.** La tarea 6.1 esperaba que la salida presentara la restricción de compatibilidad. El `SKILL.md` del Skill 01 no pide presentarla cuando el análisis termina bien; solo la nombra cuando el directorio no tiene endpoints Flask (código de salida 2, R4.4), y la declara en su sección «Restricciones de compatibilidad» (R29.2). Se mantiene el Skill sin cambios: no es un defecto frente a los requisitos. Para la tesis, la restricción está documentada en el Skill, pero el agente no la repite en la salida de un análisis exitoso.
 2. **Secuencia de migración.** Kiro parafraseó las justificaciones de las fases 2 y 3: escribió «isolation=high, sin dependencias externas» donde el manifiesto dice «Complejidad alta por anti-patrones detectados.», y en la fase 3 (servicios) omitió el prerrequisito «Completar Fase 2». Los demás prerrequisitos coinciden con el manifiesto. Es una paráfrasis del agente, no un fallo del Skill.
-3. **Ubicación y marcador.** El comando corrió desde la carpeta global `~\.kiro\skills\skill-01-analyzer\`: el marcador `<SKILL_DIR>` del `SKILL.md` se resolvió bien en un Kiro real.
+3. **Ubicación y marcador.** La importación por URL dejó el Skill en la carpeta global `~\.kiro\skills\skill-01-analyzer\` y no en `.kiro/skills/` del proyecto, y el comando corrió desde ahí. El marcador `<SKILL_DIR>` del `SKILL.md` se resolvió bien en un Kiro real.
 4. **Eco del terminal.** El terminal repitió el comando carácter a carácter mientras se escribía. Es un efecto del terminal y no del Skill; la transcripción conserva solo la línea final.
 
 ## Transcripción
