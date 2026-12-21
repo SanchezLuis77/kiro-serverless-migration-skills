@@ -74,6 +74,43 @@ jobs:
         print('manifest up to date')
         PY
 
+  per-skill:
+    name: Pruebas aisladas de cada Skill (${{ matrix.skill }})
+    runs-on: ubuntu-latest
+    # R25.1: las pruebas de cada Skill se ejecutan solas, con `-m skillNN`, y pasan sin la salida de otro
+    # Skill. El trabajo `test` conserva la suite completa; este solo demuestra el aislamiento. Cada entrada
+    # de la matriz lleva el mismo servicio PostgreSQL_Prueba que `test`: lo necesitan las pruebas del Skill 02.
+    strategy:
+      fail-fast: false
+      matrix:
+        skill: [skill01, skill02, skill03, skill04, skill05]
+    services:
+      postgres:
+        image: postgres:15.4
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_TEST_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      CI_REQUIRE_POSTGRES: "1"
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        cache: pip
+        cache-dependency-path: requirements-dev.txt
+    - name: Install test dependencies
+      run: python -m pip install -r requirements-dev.txt
+    - name: Run the tests of one Skill
+      run: python -m pytest -m ${{ matrix.skill }} -q
   windows:
     name: Pruebas en Windows (sin PostgreSQL)
     runs-on: windows-latest

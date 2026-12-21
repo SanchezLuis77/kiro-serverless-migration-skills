@@ -92,20 +92,31 @@ def test_workflow_image_major_matches_the_aurora_engine_version(postgres_jobs,
             f"{name}: {image} frente a EngineVersion {aurora_engine_version}")
 
 
-def test_linux_job_requires_postgres_and_skills_ref(postgres_jobs):
-    assert len(postgres_jobs) == 1, "solo el trabajo de Linux declara el servicio postgres"
-    job = next(iter(postgres_jobs.values()))
-    assert str(job["runs-on"]).startswith("ubuntu")
-    env = job.get("env") or {}
-    assert str(env.get(URL_ENV, "")).startswith("postgresql://")
-    assert env.get(REQUIRE_ENV) == "1"
-    assert env.get("REQUIRE_SKILLS_REF") == "1"
-    runs = [step.get("run", "") for step in job["steps"]]
+def test_linux_jobs_require_postgres_and_the_full_job_requires_skills_ref(postgres_jobs):
+    assert set(postgres_jobs) == {"test", "per-skill"}, "solo los trabajos de Linux declaran el servicio postgres"
+    for name, job in postgres_jobs.items():
+        assert str(job["runs-on"]).startswith("ubuntu"), name
+        env = job.get("env") or {}
+        assert str(env.get(URL_ENV, "")).startswith("postgresql://"), name
+        assert env.get(REQUIRE_ENV) == "1", name
+    full = postgres_jobs["test"]
+    assert (full.get("env") or {}).get("REQUIRE_SKILLS_REF") == "1"
+    runs = [step.get("run", "") for step in full["steps"]]
     assert any("python -m pytest" in run for run in runs)
 
 
+def test_per_skill_job_runs_the_tests_of_each_skill_alone(workflow):
+    """R25.1 (tarea 19.8): una entrada de la matriz por Skill, con `-m skillNN`, y el trabajo completo se conserva."""
+    job = workflow["jobs"]["per-skill"]
+    assert job["strategy"]["matrix"]["skill"] == ["skill01", "skill02", "skill03", "skill04", "skill05"]
+    runs = [step.get("run", "") for step in job["steps"]]
+    assert "python -m pytest -m ${{ matrix.skill }} -q" in runs
+    assert any("requirements-dev.txt" in run for run in runs)
+    full_runs = [step.get("run", "") for step in workflow["jobs"]["test"]["steps"]]
+    assert "python -m pytest -q" in full_runs, "el trabajo `test` debe conservar la suite completa"
+
 def test_linux_job_keeps_the_manifest_check_and_the_dev_requirements(postgres_jobs):
-    job = next(iter(postgres_jobs.values()))
+    job = postgres_jobs["test"]
     names = [step.get("name") for step in job["steps"]]
     assert "Versioned manifest is up to date" in names
     assert any("requirements-dev.txt" in step.get("run", "") for step in job["steps"])

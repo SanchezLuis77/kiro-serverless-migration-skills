@@ -116,7 +116,7 @@ def analyze_gaps(treatment_dir: Path) -> Dict[str, Any]:
     Busca keywords en los templates.
     """
     gaps = {
-        "GAP-01": False,  # RDS Proxy
+        "GAP-07": False,  # RDS Proxy (connection pooling, P-7)
         "GAP-02": False,  # S3
         "GAP-03": False   # DynamoDB
     }
@@ -128,7 +128,7 @@ def analyze_gaps(treatment_dir: Path) -> Dict[str, Any]:
             content = template.read_text(encoding="utf-8")
             
             if "DBProxy" in content:
-                gaps["GAP-01"] = True
+                gaps["GAP-07"] = True
             
             if "AWS::S3::Bucket" in content:
                 gaps["GAP-02"] = True

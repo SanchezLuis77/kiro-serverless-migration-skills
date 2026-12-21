@@ -402,3 +402,172 @@ def test_detector_gap_ids_exist_in_the_matrix_and_do_not_contradict_its_title(co
             f"{code}: {detector['class']}.GAP_IDS enlaza {gap_id}, que en la matriz es {title!r}; "
             f"ninguna de sus palabras trata de {stems} ({ANALYZER_PATH.name}:{detector['line']})"
         )
+
+
+# --- Identificadores de brecha en la documentación y en los scripts (R19.3, decisión P-7; tarea 19.4) ---
+# Todo `GAP-NN` citado debe existir en la matriz y su línea no debe describir otra brecha. Inventario:
+# `SKILL.md`, `README.md`, `IMPLEMENTATION_SUMMARY.md`, `API_DOCUMENTATION.md` y `VALIDATION_REPORT.md` de cada
+# `skills/skill-0N-*`; `skills/skill-0N-*/scripts/*.py` (sin `tests/`); `skills/skill-0N-*/templates/*.reference.*`;
+# y los scripts del Medidor, `experiment/scripts/*.py`. La prueba solo lee: no corrige nada.
+
+GAP_DOC_NAMES = ("SKILL.md", "README.md", "IMPLEMENTATION_SUMMARY.md", "API_DOCUMENTATION.md", "VALIDATION_REPORT.md")
+GAP_CITATION = re.compile(r"GAP-\d+")
+
+# Palabras de un título que no identifican a su brecha porque la prosa y el código las usan en cualquier parte:
+# conectores ("con"), sintaxis del título ("if/elif"), "local" (GAP-13 comparte la palabra con
+# `AP-local-filesystem` y "disco local") y "tests" (cada Skill habla de sus pruebas).
+GENERIC_WORDS = {"con", "if", "elif", "local", "tests"}
+
+# Sinónimos mínimos, por frase completa. Decisión P-7: el connection pooling (RDS Proxy) es GAP-07, no GAP-01.
+# "rds" ya es indicador de GAP-07 por su título; aquí van las formas que no lo contienen.
+SYNONYMS = {"GAP-07": ("connection pooling", "pool de conexiones", "dbproxy")}
+
+
+def _stem(word: str) -> str:
+    """Raíz mínima para igualar singular y plural: 'tokens' y 'token', 'migraciones' y 'migracion'."""
+    if len(word) > 5 and word.endswith("es"):
+        return word[:-2]
+    if len(word) > 3 and word.endswith("s"):
+        return word[:-1]
+    return word
+
+
+def _words(text: str) -> list:
+    """Palabras de un texto, sin acentos ni mayúsculas y con raíz mínima: 'fail-open' -> ['fail', 'open']."""
+    return [_stem(word) for word in re.findall(r"[a-z0-9]+", _fold(text))]
+
+
+def _gap_indicators(gaps: dict) -> dict:
+    """Términos indicadores de cada brecha: las palabras de su título en la matriz que ningún otro título
+    comparte (así "de", "y", "API", "seguridad", "datos" y "serverless" no cuentan) y que no son genéricas."""
+    title_words = {gap_id: set(_words(gap["title"])) for gap_id, gap in gaps.items()}
+    generic = {_stem(word) for word in GENERIC_WORDS}
+    return {
+        gap_id: {w for w in words if w not in generic and sum(w in other for other in title_words.values()) == 1}
+        for gap_id, words in title_words.items()
+    }
+
+
+def _indicated_gaps(line: str, indicators: dict) -> set:
+    """Brechas con algún indicador en la línea: una palabra de su título o uno de los `SYNONYMS`."""
+    folded = _fold(line)
+    line_words = set(_words(line))
+    hits = {gap_id for gap_id, words in indicators.items() if words & line_words}
+    for gap_id, phrases in SYNONYMS.items():
+        if any(re.search(rf"\b{re.escape(phrase)}\b", folded) for phrase in phrases):
+            hits.add(gap_id)
+    return hits
+
+
+def _unknown_gap_ids(line: str, gaps: dict) -> list:
+    """Existencia: los `GAP-NN` citados en la línea que no figuran en la matriz."""
+    return sorted(set(GAP_CITATION.findall(line)) - set(gaps))
+
+
+def _contradicts_matrix(line: str, gaps: dict, indicators: dict) -> bool:
+    """No contradicción. Regla, determinista y de una sola línea: la línea contradice la matriz cuando cita
+    alguna brecha de la matriz, contiene indicadores de OTRA brecha (que no cita) y ninguno de las citadas.
+    Una línea que cita varias brechas se evalúa en conjunto: «GAP-04, GAP-06 y GAP-07 quedan parcial» con
+    Redis y ElastiCache no contradice, porque sus indicadores pertenecen a brechas citadas. Del mismo modo,
+    la línea que explica la corrección histórica («el connection pooling (RDS Proxy) es GAP-07; el Validador
+    anterior lo llamaba GAP-01») cita la brecha correcta junto a su tema y no necesita exclusión."""
+    cited = set(GAP_CITATION.findall(line)) & set(gaps)
+    if not cited:
+        return False
+    hits = _indicated_gaps(line, indicators)
+    return bool(hits - cited) and not hits & cited
+
+
+def _gap_inventory() -> list:
+    files = []
+    for skill in sorted(p for p in (REPO / "skills").glob("skill-0[1-5]-*") if p.is_dir()):
+        files += [skill / name for name in GAP_DOC_NAMES if (skill / name).is_file()]
+        files += sorted((skill / "scripts").glob("*.py"))
+        files += sorted((skill / "templates").glob("*.reference.*"))
+    return files + sorted((REPO / "experiment" / "scripts").glob("*.py"))
+
+
+def _cited_lines() -> list:
+    """Líneas del inventario que citan una brecha: (ruta relativa, número de línea, texto)."""
+    found = []
+    for path in _gap_inventory():
+        relative = path.relative_to(REPO).as_posix()
+        for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+            if GAP_CITATION.search(line):
+                found.append((relative, number, line))
+    return found
+
+
+@pytest.fixture(scope="module")
+def cited_lines() -> list:
+    return _cited_lines()
+
+
+@pytest.fixture(scope="module")
+def indicators(gaps) -> dict:
+    return _gap_indicators(gaps)
+
+
+def test_gap_inventory_has_the_skill_docs_the_skill_scripts_and_the_meter_scripts(cited_lines):
+    files = {path.relative_to(REPO).as_posix() for path in _gap_inventory()}
+    for folder in sorted(SKILL_FOLDERS):
+        assert f"skills/{folder}/SKILL.md" in files, folder
+        assert f"skills/{folder}/README.md" in files, folder
+        assert any(f.startswith(f"skills/{folder}/scripts/") and f.endswith(".py") for f in files), folder
+    assert not any("/tests/" in f for f in files)
+    assert "experiment/scripts/analyze_results.py" in files
+    assert len(cited_lines) >= 50, "el inventario debería citar decenas de brechas; revisar los patrones de archivo"
+
+
+def test_gap_indicators_come_from_the_matrix_titles(indicators):
+    assert set(indicators) == set(GAP_IDS)
+    assert all(indicators[gap_id] for gap_id in GAP_IDS), "cada brecha necesita al menos un indicador"
+    everything = set().union(*indicators.values())
+    assert not everything & set(_words("de y con api seguridad datos serverless if elif local tests"))
+    assert set(_words("routing manual")) <= indicators["GAP-01"]
+    assert set(_words("RDS Redis")) <= indicators["GAP-07"]
+    assert set(_words("CORS Gateway")) <= indicators["GAP-08"]
+
+
+def test_every_gap_id_cited_in_docs_and_scripts_exists_in_the_matrix(cited_lines, gaps):
+    unknown = [f"{path}:{number}: {', '.join(_unknown_gap_ids(line, gaps))}"
+               for path, number, line in cited_lines if _unknown_gap_ids(line, gaps)]
+    assert not unknown, "identificadores que no están en docs/MATRIZ_BRECHAS.json:\n" + "\n".join(unknown)
+
+
+def test_no_gap_citation_is_contradicted_by_its_line(cited_lines, gaps, indicators):
+    contradictions = []
+    for path, number, line in cited_lines:
+        if _contradicts_matrix(line, gaps, indicators):
+            cited = sorted(set(GAP_CITATION.findall(line)))
+            others = sorted(_indicated_gaps(line, indicators) - set(cited))
+            contradictions.append(f"{path}:{number}: cita {cited} pero la línea trata de {others}: {line.strip()[:110]}")
+    assert not contradictions, "citas que contradicen docs/MATRIZ_BRECHAS.json (P-7):\n" + "\n".join(contradictions)
+
+
+@pytest.mark.parametrize("line", [
+    "GAP-07 (infraestructura stateful: RDS y Redis; el connection pooling es RDS Proxy)",
+    "GAP-01 (routing manual): un método por endpoint en el API",
+    "GAP-04, GAP-06 y GAP-07 quedan `parcial`: no genera Redis ni ElastiCache ni reescribe las consultas",
+    "El connection pooling (RDS Proxy) es GAP-07. El Validador anterior lo llamaba GAP-01.",
+    "**GAP ID:** GAP-02",
+])
+def test_gap_citation_checks_accept_a_correct_citation(line, gaps, indicators):
+    assert not _unknown_gap_ids(line, gaps)
+    assert not _contradicts_matrix(line, gaps, indicators)
+
+
+@pytest.mark.parametrize("line", [
+    "GAP-01 connection pooling",
+    '"GAP-01": False,  # RDS Proxy',
+    "GAP-07 routing manual",
+    "GAP-12 y las migraciones de base de datos",
+])
+def test_gap_citation_checks_detect_a_contradicted_citation(line, gaps, indicators):
+    assert _contradicts_matrix(line, gaps, indicators)
+
+
+def test_gap_citation_checks_detect_an_id_missing_from_the_matrix(gaps):
+    assert _unknown_gap_ids("GAP-99: connection pooling", gaps) == ["GAP-99"]
+    assert _unknown_gap_ids("GAP-1 y GAP-015", gaps) == ["GAP-015", "GAP-1"]
+    assert _unknown_gap_ids("GAP-14", gaps) == []
