@@ -22,7 +22,7 @@ La sesión T3 (Kiro con los cinco Skills sobre la copia limpia) se registra apar
 
 | Skill | Fecha | Versión de Kiro | Prompt | Activación (automática o `/<skill>`) | Archivos producidos | Transcripción o captura |
 |-------|-------|-----------------|--------|--------------------------------------|---------------------|-------------------------|
-| skill-01-analyzer | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) |
+| skill-01-analyzer | 2026-12-21 | 1.7.61 (user setup), Kiro Agent 0.66.172 | `Analiza el monolito Flask de monolith/ con el Skill 01` | automática (Kiro cargó el Skill sin `/skill-01-analyzer`) | `monolith/migration-manifest.json` | `docs/sesiones-kiro/sesion-6.1-skill-01.md` |
 | skill-02-persistence | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) |
 | skill-03-strangler | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) |
 | skill-04-uploads | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) | PENDIENTE (acción del usuario) |
