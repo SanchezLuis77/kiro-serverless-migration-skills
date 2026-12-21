@@ -13,7 +13,9 @@ Registro de la sesión de prueba del Skill 01 (FAS-3, R25.4). La ejecutó el usu
 | Importación del Skill | por la URL del repositorio en GitHub: `https://github.com/SanchezLuis77/kiro-serverless-migration-skills/tree/main/skills/skill-01-analyzer` |
 | Ubicación del Skill | carpeta global `~\.kiro\skills\skill-01-analyzer\` (la ruta que usó el comando) |
 | Versión de los Skills | rama `main`; el último commit del repositorio al momento de la sesión era `55c79d3` |
-| Archivos producidos | `monolith/migration-manifest.json` |
+| Archivos producidos | `monolith/migration-manifest.json`. Al listar los archivos modificados desde 10 minutos antes de su creación solo apareció ese |
+| Manifiesto producido | 30 775 bytes, generado el 2026-12-21 a las 13:36:11 (hora local del equipo); SHA-256 `0D540BAC4B0B052EF2717E037668835D6667A9D2B8ABC7189B8DCCDDE184DC1A`. Su tamaño difiere del manifiesto versionado porque guarda la ruta del monolito tal como se la pasó Kiro |
+| Herramientas del equipo | Python 3.11.9, cfn-lint 1.64.0, SAM CLI 1.175.0 (medidas con `python --version`, `cfn-lint --version` y `sam --version`) |
 | Créditos y tiempo | 0.36 créditos y 42 s, según el propio Kiro al final de la respuesta |
 
 Datos de Kiro, tal como los muestra el IDE:
