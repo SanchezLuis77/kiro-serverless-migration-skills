@@ -144,7 +144,7 @@ def install_skills(repo: Path, ref: str, destination: Path) -> List[str]:
 def tree_digest(root: Path) -> str:
     """SHA-256 de la lista ordenada de (ruta relativa, SHA-256 del contenido) de todos los archivos bajo `root`."""
     digest = hashlib.sha256()
-    for path in sorted(p for p in Path(root).rglob("*") if p.is_file()):
+    for path in sorted(p for p in Path(root).rglob("*") if p.is_file() and "__pycache__" not in p.parts):
         digest.update(path.relative_to(root).as_posix().encode("utf-8"))
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()

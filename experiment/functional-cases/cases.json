@@ -1,0 +1,623 @@
+{
+  "monolith_manifest_sha256": "54726893a1b66fd0cbce1cbd338fe93bfa7115cd039f8d455d0b3eed33a847c6",
+  "postgres_image": "postgres:15.4",
+  "cases": [
+    {
+      "endpoint_id": "auth.register",
+      "handler_module": "functions/auth/handler.py",
+      "handler_function": "_register",
+      "event": {
+        "httpMethod": "POST",
+        "path": "/api/auth/register",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": "{\"nombre\": \"Pedro\", \"apellido\": \"Salazar\", \"email\": \"pedro.salazar@taller.com\", \"password\": \"secreto123\", \"rol\": \"tecnico\"}"
+      },
+      "auth": null,
+      "expected": {
+        "ignore": [
+          "datos.created_at"
+        ]
+      }
+    },
+    {
+      "endpoint_id": "auth.login",
+      "handler_module": "functions/auth/handler.py",
+      "handler_function": "_login",
+      "event": {
+        "httpMethod": "POST",
+        "path": "/api/auth/login",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": "{\"email\": \"admin@taller.com\", \"password\": \"admin123\"}"
+      },
+      "auth": null,
+      "expected": {
+        "ignore": [
+          "datos.access_token"
+        ]
+      }
+    },
+    {
+      "endpoint_id": "auth.perfil",
+      "handler_module": "functions/auth/handler.py",
+      "handler_function": "_perfil",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/auth/me",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": {
+        "email": "admin@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "auth.logout",
+      "handler_module": "functions/auth/handler.py",
+      "handler_function": "_logout",
+      "event": {
+        "httpMethod": "POST",
+        "path": "/api/auth/logout",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "auth.cambiar_password",
+      "handler_module": "functions/auth/handler.py",
+      "handler_function": "_cambiar_password",
+      "event": {
+        "httpMethod": "PUT",
+        "path": "/api/auth/password",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": "{\"password_actual\": \"tecnico123\", \"password_nueva\": \"nuevo-secreto\"}"
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "clientes.listar_clientes",
+      "handler_module": "functions/clientes/handler.py",
+      "handler_function": "_listar",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/clientes/",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "clientes.crear_cliente",
+      "handler_module": "functions/clientes/handler.py",
+      "handler_function": "_crear",
+      "event": {
+        "httpMethod": "POST",
+        "path": "/api/clientes/",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": "{\"nombre\": \"Sofia\", \"apellido\": \"Vega\", \"telefono\": \"3004445566\", \"email\": \"sofia.vega@example.com\"}"
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": [
+          "datos.created_at"
+        ]
+      }
+    },
+    {
+      "endpoint_id": "clientes.obtener_cliente",
+      "handler_module": "functions/clientes/handler.py",
+      "handler_function": "_obtener",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/clientes/1",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "1"
+        },
+        "body": null
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "clientes.actualizar_cliente",
+      "handler_module": "functions/clientes/handler.py",
+      "handler_function": "_actualizar",
+      "event": {
+        "httpMethod": "PUT",
+        "path": "/api/clientes/1",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "1"
+        },
+        "body": "{\"telefono\": \"3109998888\", \"direccion\": \"Calle 10 # 5-20\"}"
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "clientes.eliminar_cliente",
+      "handler_module": "functions/clientes/handler.py",
+      "handler_function": "_eliminar",
+      "event": {
+        "httpMethod": "DELETE",
+        "path": "/api/clientes/3",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "3"
+        },
+        "body": null
+      },
+      "auth": {
+        "email": "admin@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "clientes.historial_cliente",
+      "handler_module": "functions/clientes/handler.py",
+      "handler_function": "_historial",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/clientes/1/historial",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "1"
+        },
+        "body": null
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "servicios.listar_servicios",
+      "handler_module": "functions/servicios/handler.py",
+      "handler_function": "_listar",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/servicios/",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": null,
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "servicios.listar_categorias",
+      "handler_module": "functions/servicios/handler.py",
+      "handler_function": "_listar_categorias",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/servicios/categorias",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": null,
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "servicios.obtener_servicio",
+      "handler_module": "functions/servicios/handler.py",
+      "handler_function": "_obtener",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/servicios/1",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "1"
+        },
+        "body": null
+      },
+      "auth": null,
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "servicios.crear_servicio",
+      "handler_module": "functions/servicios/handler.py",
+      "handler_function": "_crear",
+      "event": {
+        "httpMethod": "POST",
+        "path": "/api/servicios/",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": "{\"nombre\": \"Reparacion de consola\", \"descripcion\": \"Diagnostico y limpieza\", \"precio_base\": 85000.0, \"tiempo_estimado_horas\": 2.5, \"categoria\": \"electronico\"}"
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": [
+          "datos.created_at"
+        ]
+      }
+    },
+    {
+      "endpoint_id": "servicios.actualizar_servicio",
+      "handler_module": "functions/servicios/handler.py",
+      "handler_function": "_actualizar",
+      "event": {
+        "httpMethod": "PUT",
+        "path": "/api/servicios/2",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "2"
+        },
+        "body": "{\"precio_base\": 65000.0, \"tiempo_estimado_horas\": 1.0}"
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "servicios.eliminar_servicio",
+      "handler_module": "functions/servicios/handler.py",
+      "handler_function": "_eliminar",
+      "event": {
+        "httpMethod": "DELETE",
+        "path": "/api/servicios/4",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "4"
+        },
+        "body": null
+      },
+      "auth": {
+        "email": "admin@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "transacciones.listar_ordenes",
+      "handler_module": "functions/transacciones/handler.py",
+      "handler_function": "_listar",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/transacciones/",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "transacciones.crear_orden",
+      "handler_module": "functions/transacciones/handler.py",
+      "handler_function": "_crear",
+      "event": {
+        "httpMethod": "POST",
+        "path": "/api/transacciones/",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": "{\"cliente_id\": 1, \"tecnico_id\": 2, \"descripcion_problema\": \"Pantalla rota tras una caida\", \"tipo_equipo\": \"Celular\", \"marca_equipo\": \"Samsung\", \"modelo_equipo\": \"A54\", \"detalles\": [{\"servicio_id\": 2, \"precio_unitario\": 60000.0, \"cantidad\": 1}]}"
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": [
+          "datos.numero_orden",
+          "datos.fecha_ingreso"
+        ]
+      }
+    },
+    {
+      "endpoint_id": "transacciones.obtener_orden",
+      "handler_module": "functions/transacciones/handler.py",
+      "handler_function": "_obtener",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/transacciones/2",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "2"
+        },
+        "body": null
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "transacciones.actualizar_orden",
+      "handler_module": "functions/transacciones/handler.py",
+      "handler_function": "_actualizar",
+      "event": {
+        "httpMethod": "PUT",
+        "path": "/api/transacciones/1",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "1"
+        },
+        "body": "{\"notas_tecnico\": \"Se revisa la fuente\", \"tipo_equipo\": \"Celular\"}"
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "transacciones.cambiar_estado_orden",
+      "handler_module": "functions/transacciones/handler.py",
+      "handler_function": "_cambiar_estado",
+      "event": {
+        "httpMethod": "PATCH",
+        "path": "/api/transacciones/1/estado",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "1"
+        },
+        "body": "{\"estado\": \"en_diagnostico\", \"notas_tecnico\": \"Ingresa a diagnostico\"}"
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "transacciones.subir_adjunto",
+      "handler_module": "functions/transacciones/handler.py",
+      "handler_function": "_solicitar_url_adjunto",
+      "event": {
+        "httpMethod": "POST",
+        "path": "/api/transacciones/1/adjunto",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "1"
+        },
+        "body": "{\"nombre_archivo\": \"foto.png\"}"
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": [
+          "datos.ruta"
+        ]
+      },
+      "monolith_request": {
+        "multipart": {
+          "archivo": {
+            "filename": "foto.png",
+            "content": "contenido de prueba"
+          }
+        }
+      },
+      "note": "El monolito recibe el archivo (multipart) y lo guarda en disco; el handler del Baseline recibe el nombre y devuelve una URL prefirmada de S3. La peticion al monolito es la equivalente; la comparacion de estado y cuerpo no se relaja."
+    },
+    {
+      "endpoint_id": "transacciones.cancelar_orden",
+      "handler_module": "functions/transacciones/handler.py",
+      "handler_function": "_cancelar",
+      "event": {
+        "httpMethod": "DELETE",
+        "path": "/api/transacciones/1",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": {
+          "id": "1"
+        },
+        "body": null
+      },
+      "auth": {
+        "email": "admin@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "reportes.resumen_negocio",
+      "handler_module": "functions/reportes/handler.py",
+      "handler_function": "_resumen",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/reportes/resumen",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": {
+        "email": "admin@taller.com"
+      },
+      "expected": {
+        "ignore": [
+          "datos.generado_en"
+        ]
+      }
+    },
+    {
+      "endpoint_id": "reportes.reporte_ingresos",
+      "handler_module": "functions/reportes/handler.py",
+      "handler_function": "_ingresos",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/reportes/ingresos",
+        "headers": {},
+        "queryStringParameters": {
+          "desde": "2025-06-01",
+          "hasta": "2025-06-30",
+          "agrupacion": "mes"
+        },
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": {
+        "email": "admin@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "reportes.reporte_tecnicos",
+      "handler_module": "functions/reportes/handler.py",
+      "handler_function": "_tecnicos",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/reportes/tecnicos",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": {
+        "email": "admin@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "reportes.servicios_mas_solicitados",
+      "handler_module": "functions/reportes/handler.py",
+      "handler_function": "_servicios_top",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/reportes/servicios-top",
+        "headers": {},
+        "queryStringParameters": {
+          "limite": "3"
+        },
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": {
+        "email": "juan.perez@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    },
+    {
+      "endpoint_id": "reportes.estado_cache",
+      "handler_module": "functions/reportes/handler.py",
+      "handler_function": "_estado_cache",
+      "event": {
+        "httpMethod": "GET",
+        "path": "/api/reportes/estado-cache",
+        "headers": {},
+        "queryStringParameters": null,
+        "pathParameters": null,
+        "body": null
+      },
+      "auth": {
+        "email": "admin@taller.com"
+      },
+      "expected": {
+        "ignore": []
+      }
+    }
+  ]
+}

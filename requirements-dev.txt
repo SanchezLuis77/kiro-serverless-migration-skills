@@ -29,3 +29,12 @@ psycopg2-binary==2.9.9
 Flask==2.3.3
 Werkzeug==2.3.7
 Flask-JWT-Extended==4.5.3
+# Medidor de MET-1 (tareas 22.x): derive_expected_cases.py ejecuta el Monolito_Referencia con el
+# cliente de pruebas de Flask, y el arnés importa los handlers del Baseline. Mismas versiones que
+# monolith/requirements.txt y monolith/serverless_taller/requirements.txt. SOLO para las pruebas.
+Flask-SQLAlchemy==3.1.1
+Flask-Migrate==4.0.5
+Flask-Bcrypt==1.0.1
+bcrypt==4.1.2
+marshmallow==3.20.1
+python-dotenv==1.0.0
