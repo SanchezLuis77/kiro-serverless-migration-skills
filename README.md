@@ -113,7 +113,7 @@ Copia las carpetas completas (`SKILL.md` y `scripts/`). No hace falta copiar nad
 *Agent Steering & Skills* → **+** → **Import a skill**, y elige **desde una carpeta** o **desde una URL de
 repositorio**. La URL debe apuntar a la carpeta de **un** Skill (por ejemplo
 `https://github.com/SanchezLuis77/kiro-serverless-migration-skills/tree/main/skills/skill-01-analyzer`),
-no a la raíz del repositorio. Se importan uno por uno.
+no a la raíz del repositorio. Se importan uno por uno y quedan en la carpeta global `~/.kiro/skills/` del usuario, no en `.kiro/skills/` del proyecto (así quedaron en las cinco sesiones de prueba), por lo que no aparecen en el explorador de archivos del proyecto.
 
 ### Cómo se activan
 
@@ -131,7 +131,7 @@ Una petición razonable para empezar: *"Analiza el monolito Flask de `monolith/`
   `.kiro/skills/` en un proyecto vacío (`skills/_test_support/test_skill_format.py`).
 - El formato de los cinco `SKILL.md` pasa el validador de referencia del estándar (`skills-ref`).
   Eso no sustituye probarlos en tu Kiro: la activación automática depende de cómo Kiro interprete la
-  descripción, y eso **no se ha probado en una instalación de Kiro distinta a la de desarrollo**.
+  descripción. Se probaron en una instalación de Kiro distinta a la de desarrollo (Kiro 1.7.61, en otro equipo, con los cinco Skills instalados en la carpeta global): los cinco se activaron solos y generaron lo esperado. Las sesiones están en `docs/SESIONES_KIRO.md` y `docs/sesiones-kiro/`. Con otras versiones de Kiro no se ha probado.
 
 ---
 
