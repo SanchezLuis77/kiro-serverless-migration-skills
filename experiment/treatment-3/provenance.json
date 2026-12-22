@@ -1,0 +1,599 @@
+{
+  "commit": "9062d5d948a0cf5fd01b62277c452915cc7248c8",
+  "artifacts": [
+    {
+      "path": "functions/auth/handler.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "functions/clientes/handler.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "functions/reportes/handler.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "functions/servicios/handler.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "functions/transacciones/handler.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "output/migration-manifest.json",
+      "origin": "skill_script",
+      "skill": "skill-01-analyzer"
+    },
+    {
+      "path": "output/observability/OBSERVABILITY_GUIDE.md",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/observability/template-observability.yaml",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/LOCAL_DEV.md",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/env.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/auth.cambiar_password.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/auth.login.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/auth.logout.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/auth.perfil.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/auth.register.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/clientes.actualizar_cliente.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/clientes.crear_cliente.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/clientes.eliminar_cliente.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/clientes.historial_cliente.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/clientes.listar_clientes.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/clientes.obtener_cliente.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/reportes.estado_cache.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/reportes.reporte_ingresos.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/reportes.reporte_tecnicos.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/reportes.resumen_negocio.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/reportes.servicios_mas_solicitados.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/servicios.actualizar_servicio.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/servicios.crear_servicio.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/servicios.eliminar_servicio.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/servicios.listar_categorias.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/servicios.listar_servicios.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/servicios.obtener_servicio.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/transacciones.actualizar_orden.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/transacciones.cambiar_estado_orden.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/transacciones.cancelar_orden.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/transacciones.crear_orden.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/transacciones.listar_ordenes.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/events/transacciones.obtener_orden.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/seed_dev_data.py",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/tests/test_authorizer.py",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/tests/test_handlers_auth.py",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/tests/test_handlers_clientes.py",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/tests/test_handlers_reportes.py",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/tests/test_handlers_servicios.py",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/tests/test_handlers_transacciones.py",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/operations/tests/test_presigned_upload.py",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/persistence/DEPLOYMENT_GUIDE.md",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/alembic/alembic.ini",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/alembic/env.py",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/alembic/script.py.mako",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/alembic/versions/0001_initial.py",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/db-layer/connection.py",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/db-layer/models/__init__.py",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/db-layer/models/base.py",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/db-layer/models/cliente.py",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/db-layer/models/orden_trabajo.py",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/db-layer/models/servicio.py",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/db-layer/models/usuario.py",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/sql-portability-report.json",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/template-rds.yaml",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/template-ssm.yaml",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/persistence/template-vpc.yaml",
+      "origin": "skill_script",
+      "skill": "skill-02-persistence"
+    },
+    {
+      "path": "output/strangler/DEPLOYMENT_GUIDE.md",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/authorizer/lambda_function.py",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/authorizer/requirements.txt",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/phases/template-api-phase-1.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/phases/template-api-phase-2.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/phases/template-api-phase-3.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/phases/template-api-phase-4.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/phases/template-api-phase-5.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-1-without-auth.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-2-without-auth.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-2-without-clientes.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-3-without-auth.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-3-without-clientes.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-3-without-servicios.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-4-without-auth.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-4-without-clientes.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-4-without-reportes.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-4-without-servicios.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-5-without-auth.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-5-without-clientes.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-5-without-reportes.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-5-without-servicios.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/rollback/template-api-phase-5-without-transacciones.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/routing-rules.json",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/template-api-gateway.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/strangler/template-authorizer.yaml",
+      "origin": "skill_script",
+      "skill": "skill-03-strangler"
+    },
+    {
+      "path": "output/uploads/DEPLOYMENT_GUIDE.md",
+      "origin": "skill_script",
+      "skill": "skill-04-uploads"
+    },
+    {
+      "path": "output/uploads/MIGRATION_GUIDE.md",
+      "origin": "skill_script",
+      "skill": "skill-04-uploads"
+    },
+    {
+      "path": "output/uploads/STORAGE_STRATEGY_EVALUATION.md",
+      "origin": "skill_script",
+      "skill": "skill-04-uploads"
+    },
+    {
+      "path": "output/uploads/presigned-function/lambda_function.py",
+      "origin": "skill_script",
+      "skill": "skill-04-uploads"
+    },
+    {
+      "path": "output/uploads/presigned-function/requirements.txt",
+      "origin": "skill_script",
+      "skill": "skill-04-uploads"
+    },
+    {
+      "path": "output/uploads/template-presigned-lambda.yaml",
+      "origin": "skill_script",
+      "skill": "skill-04-uploads"
+    },
+    {
+      "path": "output/uploads/template-s3.yaml",
+      "origin": "skill_script",
+      "skill": "skill-04-uploads"
+    },
+    {
+      "path": "output/validation/deployment-checklist.md",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/validation/gap-coverage.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/validation/validation-report.json",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "output/validation/validation-report.md",
+      "origin": "skill_script",
+      "skill": "skill-05-validator"
+    },
+    {
+      "path": "session-files/GAP_ANALYSIS_IA_SERVERLESS.md",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/INFORME_CONVERSION_SERVERLESS.md",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_api.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_api2.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_auth.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_auth2.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_presigned.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_presigned2.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_rds.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_rds2.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_s3.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_s32.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_vpc.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/cfnlint_vpc2.json",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/validation_err.txt",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "session-files/validation_out.txt",
+      "origin": "kiro_session"
+    },
+    {
+      "path": "shared/__init__.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "shared/auth_utils.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "shared/cache.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "shared/db.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "shared/models.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "shared/notificaciones.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    },
+    {
+      "path": "shared/response.py",
+      "origin": "baseline_reused",
+      "note": "la sesion de T3 no produjo este archivo; se usa el del Baseline"
+    }
+  ]
+}
