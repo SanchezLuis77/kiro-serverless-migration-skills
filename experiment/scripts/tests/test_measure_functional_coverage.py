@@ -329,6 +329,54 @@ def test_an_environment_that_cannot_be_prepared_aborts_its_run_and_is_not_counte
     assert run_info.validate_result(payload) == []
 
 
+# --- Procedencia y resumen de las ocho cifras (R20.10, R20.16, R20.17) ----------------------------
+def test_provenance_labels_come_from_the_origin_of_each_handler_file(demo):
+    cases = [dict(case, handler_module=f"functions/{name}/handler.py", endpoint_id=f"{name}.x")
+             for name, case in zip(("auth", "clientes", "servicios", "reportes", "transacciones"), demo.cases)]
+    document = {"commit": "a" * 40, "artifacts": [
+        {"path": "functions/auth/handler.py", "origin": "baseline_reused"},
+        {"path": "salida/functions/clientes/handler.py", "origin": "skill_script", "skill": "skill-04-uploads"},
+        {"path": "functions\\servicios\\handler.py", "origin": "edited", "diff_sha256": "d" * 64},
+        {"path": "functions/reportes/handler.py", "origin": "kiro_session"},
+        {"path": "functions/transacciones/handler.py", "origin": "desconocido"}]}
+    assert mfc.provenance_labels(cases, document) == {
+        "auth.x": "baseline_reused", "clientes.x": "skill", "servicios.x": "kiro_session", "reportes.x": "kiro_session"}
+    assert mfc.provenance_labels(cases, {"artifacts": []}) == {}
+
+
+def test_each_endpoint_carries_its_provenance_label_and_the_baseline_has_none(demo):
+    labels = {case["endpoint_id"]: "baseline_reused" for case in demo.cases[:2]}
+    t3, _, _ = _measure(demo, "t3", provenance=labels)
+    base, _, _ = _measure(demo, "baseline")
+    found = {e["id"]: e["provenance"] for e in t3["runs"][0]["endpoints"]}
+    assert found["demo._good"] == found["demo._no_db"] == "baseline_reused" and found["demo._no_input"] is None
+    assert {e["provenance"] for r in base["runs"] for e in r["endpoints"]} == {None}
+
+
+def test_the_summary_program_writes_the_eight_figures_from_the_two_files_without_new_measurements(demo, tmp_path):
+    for treatment in ("t3", "baseline"):
+        payload, _, _ = _measure(demo, treatment)
+        run_info.write_result(tmp_path / f"functional-coverage-{treatment}.json", payload)
+    assert figures.main(["--results-dir", str(tmp_path)]) == 0
+    summary = json.loads((tmp_path / "functional-coverage-summary.json").read_text(encoding="utf-8"))
+    assert summary["metric"] == "MET-1" and summary["status"] == "medido" and run_info.validate_result(summary) == []
+    assert [row["n"] for row in summary["figures"]] == list(range(1, 9))
+    assert [row["role"] for row in summary["figures"]] == ["principal", "comparable"] + ["control"] * 6
+    assert all(row["functional"] == 3 for row in summary["figures"])
+    assert summary["threshold_met_on_principal"] is False and summary["baseline_common_ge_t3"] is True
+    assert summary["improvement"]["absolute_endpoints"] == 0 and summary["improvement"]["relative_percent"] == 0.0
+
+
+def test_the_summary_program_reports_not_measured_when_a_file_is_not_measured(tmp_path):
+    for treatment in ("t3", "baseline"):
+        payload = mfc.unmeasured_result(treatment, "motor de Docker sin iniciar", RUN_BLOCK, RULE_BLOCK)
+        run_info.write_result(tmp_path / f"functional-coverage-{treatment}.json", payload)
+    assert figures.main(["--results-dir", str(tmp_path), "--output", str(tmp_path / "resumen.json")]) == 0
+    summary = json.loads((tmp_path / "resumen.json").read_text(encoding="utf-8"))
+    assert summary["status"] == "no medido" and "1, 2, 3, 4, 5, 6, 7, 8" in summary["reason"]
+    assert not {"threshold_met_on_principal", "improvement", "baseline_common_ge_t3"} & set(summary)
+
+
 # --- Con PostgreSQL_Prueba ----------------------------------------------------------------------
 TABLE_ROWS = {"usuarios": 3, "clientes": 3, "servicios": 4, "ordenes_trabajo": 4, "detalles_orden": 6}
 

@@ -145,6 +145,28 @@ def static_checks(handler_file: Path, function: str) -> Dict[str, Dict[str, Any]
     return missing
 
 
+# --- Procedencia (R20.10) ------------------------------------------------------------------------
+#: Origen de `provenance.json` (E6) -> etiqueta de MET-1. Un archivo `edited` (existe en el Baseline pero Kiro lo cambio)
+#: se atribuye a la sesion de Kiro: no es ni la salida de un Skill ni el archivo del Baseline tal cual.
+ORIGIN_LABELS = {"skill_script": "skill", "baseline_reused": "baseline_reused", "edited": "kiro_session",
+                 "kiro_session": "kiro_session"}
+
+
+def provenance_labels(cases: List[Dict[str, Any]], document: Mapping[str, Any]) -> Dict[str, str]:
+    """Etiqueta de cada endpoint segun el origen del archivo de su handler en `provenance.json`.
+
+    Un endpoint cuyo archivo no aparece (o aparece mas de una vez, o con un origen desconocido) queda sin etiqueta:
+    el informe lo declara en lugar de adivinarlo.
+    """
+    artifacts = [(item["path"].replace("\\", "/"), item["origin"]) for item in document.get("artifacts", [])]
+    labels: Dict[str, str] = {}
+    for case in cases:
+        module = case["handler_module"]
+        origins = [origin for path, origin in artifacts if path == module or path.endswith("/" + module)]
+        if len(origins) == 1 and origins[0] in ORIGIN_LABELS:
+            labels[case["endpoint_id"]] = ORIGIN_LABELS[origins[0]]
+    return labels
+
 # --- Una ejecucion -------------------------------------------------------------------------------
 def classify_failure(outcome: Mapping[str, Any], comparison: Mapping[str, Any], with_diagnosis: bool) -> Dict[str, Any]:
     """Motivo del fallo de un endpoint (R20.15): importacion, error de PostgreSQL o respuesta distinta."""
@@ -285,7 +307,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--handlers-root", type=Path, default=REPO / "monolith" / "serverless_taller",
                         help="carpeta con functions/ y shared/ del tratamiento (por defecto, la del Baseline)")
     parser.add_argument("--t3-output", type=Path, help="salida de T3 (de ahi sale la carpeta alembic/ del Skill 02)")
-    parser.add_argument("--provenance", type=Path, help="provenance.json: id de endpoint -> skill|kiro_session|baseline_reused")
+    parser.add_argument("--provenance", type=Path, help="provenance.json de T3 (E6): etiqueta cada endpoint como skill, kiro_session o baseline_reused")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     output = args.output or RESULTS_DIR / f"functional-coverage-{args.treatment}.json"
@@ -296,7 +318,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         payload = unmeasured_result(args.treatment, reason, run, rule)
     else:
         alembic_dir = env.find_alembic_dir(args.t3_output) if args.t3_output else None
-        provenance = fc.load_json(args.provenance) if args.provenance else None
+        provenance = (provenance_labels(fc.load_cases()["cases"], fc.load_json(args.provenance))
+                      if args.provenance else None)
         with postgres_server() as server:
             payload = measure_treatment(treatment=args.treatment, handlers_root=args.handlers_root, server=server,
                                         alembic_dir=alembic_dir, run=run, rule=rule, provenance=provenance)

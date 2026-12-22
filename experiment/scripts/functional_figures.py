@@ -131,3 +131,47 @@ def summarize(t3_file: Dict[str, Any], baseline_file: Dict[str, Any], run: Dict[
     summary["improvement"] = improvement(by_n[1], by_n[2])
     summary["baseline_common_ge_t3"] = by_n[4] >= by_n[3]
     return summary
+
+
+# --- Programa ----------------------------------------------------------------------------------
+def main(argv: Optional[List[str]] = None) -> int:
+    """Escribe `functional-coverage-summary.json` con las ocho cifras a partir de los dos archivos por tratamiento.
+
+    No hace mediciones: lee `functional-coverage-baseline.json` y `functional-coverage-t3.json` (cada uno con sus
+    cuatro `runs`) y calcula el umbral, la mejora relativa y `baseline_common_ge_t3` con las funciones de arriba.
+    """
+    import argparse
+    import json
+    import sys
+    from pathlib import Path
+
+    here = Path(__file__).resolve().parent
+    sys.path.insert(0, str(here))
+    import run_info
+
+    results = here.parent / "results"
+    parser = argparse.ArgumentParser(description=main.__doc__.split("\n")[0])
+    parser.add_argument("--results-dir", type=Path, default=results)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args(argv)
+    output = args.output or args.results_dir / "functional-coverage-summary.json"
+    files = {name: json.loads((args.results_dir / f"functional-coverage-{name}.json").read_text(encoding="utf-8"))
+             for name in ("baseline", "t3")}
+    summary = summarize(files["t3"], files["baseline"], run_info.run_block())
+    run_info.write_result(output, summary)
+    print(f"MET-1, ocho cifras ({summary['status']}) -> {output}")
+    for row in summary["figures"]:
+        value = format_coverage(row["functional"]) if "functional" in row else f"{NOT_MEASURED}: {row['reason']}"
+        print(f"  {row['n']}. {row['treatment']:<8} {row['environment']:<9} {row['variant']:<26} {value}  [{row['role']}]")
+    if summary["status"] == MEASURED:
+        print(f"  Umbral de {THRESHOLD_MIN_ENDPOINTS} de {TOTAL_ENDPOINTS} sobre la cifra principal: "
+              f"{'cumplido' if summary['threshold_met_on_principal'] else 'no cumplido'}")
+    print("  El 62 % del anteproyecto es un promedio ponderado por capas (GAP_ANALYSIS.md, sec. 6), no una "
+          "proporcion de endpoints.")
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(main())
