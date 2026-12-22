@@ -55,6 +55,8 @@ El manifiesto corregido marca 28 endpoints como Lambda directa y 1 (`subir_adjun
 Con la definición estricta la cifra es 28/29 (96,6 %); sigue superando el 85 % de la meta, pero
 la tesis debe declarar cuál definición usa.
 
+**Decisión (2026-12-22, por criterio del agente a petición del autor).** La tesis usa la definición estricta como cifra principal de «endpoints desplegables directamente»: **28 de 29 (96,6 %)**. El endpoint `transacciones.subir_adjunto` se informa aparte como «requiere transformación arquitectónica»: cambia el contrato de la API (subida directa a S3 con un POST firmado, Skill 04) y no se cuenta como directo. La cifra 29/29 solo puede citarse como «29 de 29 endpoints con una ruta hacia serverless», nunca como desplegables directamente. Razones: coincide con el manifiesto (28 con Lambda directa y 1 con transformación) y con lo que informa el Skill 05 desde la versión 1.1.0 (28/28 directos completos y 1 con transformación aparte); no atribuye a los Skills una migración directa que exige un cambio en el cliente; y el 96,6 % supera la meta del 85 % del anteproyecto. MET-1 sigue midiéndose sobre los 29 endpoints ejecutando los handlers (R20); esta decisión solo fija cómo se rotula la cifra.
+
 **Evidencia de GAP-01.** La resolución de GAP-01 (RDS Proxy) se verifica buscando `DBProxy` en
 `template-rds.yaml`. Esa plantilla nunca se desplegó. Solo hay evidencia de sintaxis.
 

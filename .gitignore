@@ -55,3 +55,5 @@ htmlcov/
 *.log
 logs/
 .hypothesis/
+# Espacio de trabajo de la sesion T3 (lo crea experiment/scripts/prepare_t3_workspace.py; la salida se archiva en experiment/treatment-3/output/)
+experiment/treatment-3/session-workspace/

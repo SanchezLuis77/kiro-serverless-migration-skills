@@ -308,6 +308,23 @@ def test_user_evidence_is_complete_when_required():
         assert not pending, f"faltan datos que solo el investigador puede aportar (R19.5): {pending[:3]}"
 
 
+T3_PROMPT = REPO / "experiment" / "treatment-3" / "session-workspace" / "T3_PROMPT.md"
+
+
+def test_t3_prompt_is_the_recorded_baseline_prompt_when_the_workspace_exists():
+    """Tarea 21.1: el prompt de T3 es el del Baseline (mismo SHA-256 registrado) y no conserva `PENDIENTE`.
+
+    El espacio de trabajo lo crea `experiment/scripts/prepare_t3_workspace.py` y no se versiona; si no existe, la prueba
+    solo falla con `REQUIRE_USER_EVIDENCE=1` (puerta final: la sesion T3 no puede hacerse sin el prompt).
+    """
+    if not T3_PROMPT.is_file():
+        assert not REQUIRE_USER_EVIDENCE, "falta experiment/treatment-3/session-workspace/T3_PROMPT.md: ejecuta prepare_t3_workspace.py"
+        return
+    text = T3_PROMPT.read_text(encoding="utf-8")
+    assert text.strip() and PENDING not in text
+    recorded = re.search(r"SHA-256 del prompt[^`]*`([0-9a-f]{64})`", _body(DESIGN_TEXT, H_PRELIMINARY))
+    assert recorded and _sha256(text) == recorded.group(1), "T3_PROMPT.md no es el prompt que recibio el Baseline"
+
 # --- Regla de MET-1 (R20.5, R20.10, R20.16, R20.17, R20.18) -----------------------------------
 
 def test_met1_rule_lists_the_eight_figures_with_their_roles():
