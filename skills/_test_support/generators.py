@@ -824,3 +824,13 @@ def met1_figures(allow_unmeasured: bool = True) -> st.SearchStrategy:
 def case_orders(case_ids: Sequence[str]) -> st.SearchStrategy:
     """Permutaciones del orden en que se ejecutan los casos funcionales."""
     return st.permutations(list(case_ids))
+
+
+# --- MET-2: estado de las 14 brechas (tarea 23.1; R21.11, Property 35) ---------------------------------------------
+GAP_IDS = tuple(f"GAP-{number:02d}" for number in range(1, 15))
+GAP_STATUSES = ("cerrada", "parcial", "sin_automatizar")
+
+
+def gap_status_vectors() -> st.SearchStrategy:
+    """Un estado por cada una de las 14 brechas: `{"GAP-01": "cerrada", ..., "GAP-14": "sin_automatizar"}`."""
+    return st.fixed_dictionaries({gap: st.sampled_from(GAP_STATUSES) for gap in GAP_IDS})

@@ -142,7 +142,7 @@ def validate_result(payload: Dict[str, Any]) -> List[str]:
     """Problemas de un resultado de evaluacion: `run`, estado y, si lo hay, el bloque `baseline` de MET-3."""
     problems = validate_run(payload.get("run"))
     problems += validate_status_block(payload)
-    if isinstance(payload.get("baseline"), dict):
+    if isinstance(payload.get("baseline"), dict) and payload.get("metric") != "MET-2":
         problems += validate_status_block(payload["baseline"], "baseline")
     for index, entry in enumerate(payload.get("runs") or []):
         if isinstance(entry, dict) and "status" in entry:
