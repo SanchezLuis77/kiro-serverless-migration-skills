@@ -1,6 +1,6 @@
 # Reproducir la evaluación (MET-1, MET-2 y MET-3)
 
-Este documento dice qué debe estar listo antes de medir y reserva una sección para los comandos exactos de cada métrica. Las precondiciones valen para las tres métricas. Los comandos de cada métrica se escriben cuando existe su medidor, así que hoy esas secciones están vacías (ver "Comandos exactos de cada métrica").
+Este documento dice qué debe estar listo antes de medir y reserva una sección para los comandos exactos de cada métrica. Las precondiciones valen para las tres métricas. Los comandos de cada métrica se escriben cuando existe su medidor: la sección de MET-1 está completa y las de MET-2 y MET-3 siguen vacías hasta su tarea (ver "Comandos exactos de cada métrica").
 
 Cláusula del anteproyecto: OE4 (evaluación reproducible) y sec. 1.2 (resultados reproducibles). Requisitos del spec `skills-anteproyecto-compliance`: R20.19, R22.3 y R27.2.
 
@@ -92,11 +92,27 @@ aws configure list
 
 ## Comandos exactos de cada métrica
 
-Cada sección está vacía a propósito. Se completa en la tarea indicada, con comandos ejecutables desde un clon limpio (R27.2).
+Cada sección se completa en la tarea indicada, con comandos ejecutables desde un clon limpio (R27.2); las que aún dicen "Vacío" esperan a su medidor.
 
 ### MET-1: cobertura funcional
 
-_Vacío: lo completa la tarea 22.10 (comandos de la tarea 22.9, precondición de Docker Desktop y `docker ps`, e imagen fijada)._
+Precondiciones: las 1 a 3 de arriba (Python con `requirements-dev.txt`, PowerShell sin variables de codificación y Docker Desktop iniciado, con `docker ps` sin error). MET-1 no usa recursos de AWS ni credenciales (R20.8). PostgreSQL_Prueba es la imagen fijada `postgres:15.4`; el Medidor levanta un contenedor desechable (o usa `POSTGRES_TEST_URL` si está definida) y lo elimina al terminar.
+
+```powershell
+docker ps
+python -m pytest experiment/scripts/tests -q -rs
+python experiment/scripts/measure_functional_coverage.py --treatment baseline --t3-output <salida de T3>
+python experiment/scripts/measure_functional_coverage.py --treatment t3 --handlers-root <handlers de T3> --t3-output <salida de T3> --provenance experiment/treatment-3/provenance.json
+python experiment/scripts/functional_figures.py
+python -m pytest experiment/scripts/tests/test_met1_rule_frozen.py -q
+```
+
+- `<salida de T3>` es la carpeta de la salida de T3 que contiene la carpeta `alembic/` del Skill 02 (`alembic.ini`, `env.py` y `versions/0001_initial.py`). Debe haber exactamente una; el Medidor la copia sin editarla y aplica `upgrade head` en cada base con esquema. El Baseline usa la misma revisión en su Entorno_Común (control).
+- `<handlers de T3>` es la carpeta de T3 que contiene `functions/` y `shared/`. El Baseline se mide por defecto sobre `monolith/serverless_taller/`.
+- Cada tratamiento se mide en dos Entornos (`entregado` y `comun`) y dos Variantes (`as_delivered` y `with_declared_corrections`): cuatro ejecuciones en `experiment/results/functional-coverage-<tratamiento>.json`. `functional_figures.py` escribe `functional-coverage-summary.json` con las ocho cifras y no hace mediciones nuevas. Cada tratamiento tarda unos dos minutos; la primera vez, más, por la descarga de la imagen.
+- Los casos (`experiment/functional-cases/cases.json`), los datos de partida (`functional-seed.json`) y el resultado esperado (`expected.json`) están versionados. `expected.json` sale de ejecutar el Monolito_Referencia con `python experiment/scripts/derive_expected_cases.py`; la prueba `test_functional_cases.py` comprueba que volver a derivarlo da el mismo archivo.
+- Si el motor de Docker no responde, el Medidor escribe `no medido` en las cuatro ejecuciones, con el motivo, y no estima nada. Inicia Docker Desktop y repite.
+- La regla de medición está fijada en `experiment/EXPERIMENT_DESIGN.md` (sección "Regla de medición de MET-1 fijada antes de medir"). No se editan handlers, esquema ni casos para mejorar una cifra (R20.15): el número que sale se informa tal cual, incluso un Baseline en 0.
 
 ### MET-2: esfuerzo residual
 
