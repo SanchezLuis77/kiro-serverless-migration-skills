@@ -37,6 +37,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0   # las pruebas de la regla de MET-1 y de la rubrica de MET-2 comparan con el historial de git
 
     - name: Set up Python
       uses: actions/setup-python@v5
@@ -121,6 +123,8 @@ jobs:
     # motivo (R7.9) y el resto de la suite se ejecuta igual que en Linux (R26.1).
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0   # las pruebas de la regla de MET-1 y de la rubrica de MET-2 comparan con el historial de git
 
     - name: Set up Python
       uses: actions/setup-python@v5

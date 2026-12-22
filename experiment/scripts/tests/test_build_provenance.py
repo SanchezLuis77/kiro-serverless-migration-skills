@@ -188,7 +188,7 @@ def test_the_real_provenance_covers_every_archived_file_and_uses_only_known_orig
     t3 = REPO / "experiment" / "treatment-3"
     listed = {item["path"] for item in document["artifacts"]}
     archived = {p.relative_to(t3).as_posix() for folder in ("output", "session-files") for p in (t3 / folder).rglob("*")
-                if p.is_file()} - {"session-files/chat-sesion-t3.md"}
+                if p.is_file() and "__pycache__" not in p.parts} - {"session-files/chat-sesion-t3.md"}
     assert archived <= listed
     assert {item["origin"] for item in document["artifacts"]} <= {"skill_script", "baseline_reused", "edited", "kiro_session"}
     assert len(document["commit"]) == 40
