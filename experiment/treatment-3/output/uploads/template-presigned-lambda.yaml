@@ -1,3 +1,4 @@
+# ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
@@ -16,6 +17,15 @@ Parameters:
     Default: upload-s3-stack
     Description: Nombre del stack de S3 (para importar bucket name)
 
+  AuthorizerFunctionArn:
+    Type: String
+    Description: 'ARN de la Lambda authorizer que protege /upload-url. No tiene valor por defecto: se toma de la salida AuthorizerFunctionArn del stack del authorizer (Skill 03).'
+
+  AllowedOrigin:
+    Type: String
+    Default: 'https://localhost:3000,https://example.com'
+    Description: 'Origen, o lista de orígenes separados por comas, desde los que un navegador puede llamar a /upload-url (CORS). Por defecto, la lista de --allowed-origins del generador.'
+
 Globals:
   Function:
     Timeout: 10
@@ -30,6 +40,7 @@ Globals:
         MAX_FILE_SIZE_MB: '16'
         ALLOWED_EXTENSIONS: 'pdf,png,jpg,jpeg,docx,xlsx'
         URL_EXPIRATION_SECONDS: '300'
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
 
 Resources:
   # ====================================================================
@@ -42,6 +53,7 @@ Resources:
       CodeUri: presigned-function/
       Handler: lambda_function.lambda_handler
       Description: Genera presigned URLs para upload directo a S3
+      Tracing: Active
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -50,7 +62,7 @@ Resources:
                 - s3:PutObject
               Resource:
                 Fn::Sub:
-                  - '${BucketArn}/*'
+                  - '${BucketArn}/uploads/*'
                   - BucketArn: !ImportValue
                       Fn::Sub: '${BucketStackName}-BucketArn'
       Events:
@@ -62,15 +74,32 @@ Resources:
             RestApiId: !Ref PresignedApi
 
   # ====================================================================
-  # API Gateway — Endpoint público para solicitar presigned URLs
+  # API Gateway — /upload-url exige el authorizer (el ARN llega por parámetro)
   # ====================================================================
   PresignedApi:
     Type: AWS::Serverless::Api
     Properties:
       Name: !Sub 'upload-presigned-api-${Environment}'
       StageName: !Ref Environment
+      TracingEnabled: true
+      Auth:
+        DefaultAuthorizer: UploadsAuthorizer
+        # El navegador no envía Authorization en la petición OPTIONS previa (preflight).
+        AddDefaultAuthorizerToCorsPreflight: false
+        Authorizers:
+          UploadsAuthorizer:
+            FunctionArn: !Ref AuthorizerFunctionArn
+            FunctionPayloadType: TOKEN
+            Identity:
+              Header: Authorization
       Cors:
-        AllowOrigin: "'*'"
+        # La respuesta del preflight lleva un único valor fijo en Access-Control-Allow-Origin
+        # (API Gateway no admite varios): con una lista en AllowedOrigin se usa el primer origen.
+        AllowOrigin: !Join
+          - ''
+          - - "'"
+            - !Select [0, !Split [',', !Ref AllowedOrigin]]
+            - "'"
         AllowHeaders: "'Content-Type,Authorization'"
         AllowMethods: "'GET,OPTIONS'"
 

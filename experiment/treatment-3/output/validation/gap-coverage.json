@@ -1,27 +1,619 @@
 {
-  "total": 14,
-  "critical_resolved": [
+  "_warning": "ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.",
+  "schema_version": "1.0.0",
+  "generated_from": {
+    "manifest": "monolith/migration-manifest.json",
+    "matrix_version": "1.0.0"
+  },
+  "total_gaps": 14,
+  "gaps": [
     {
       "id": "GAP-01",
-      "description": "Connection pooling",
-      "resolution": "RDS Proxy",
-      "template": "template-rds.yaml"
+      "status": "parcial",
+      "max_status": "parcial",
+      "evidence": [
+        {
+          "file": "serverless-output/strangler/template-api-gateway.yaml",
+          "found": "AWS::ApiGateway::Method x30 (29 de 29 endpoints)"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-03-strangler/scripts/tests/test_s03_phases.py"
+      ],
+      "missing": []
     },
     {
       "id": "GAP-02",
-      "description": "Local filesystem",
-      "resolution": "S3 presigned URLs",
-      "template": "template-s3.yaml"
+      "status": "parcial",
+      "max_status": "parcial",
+      "evidence": [
+        {
+          "file": "serverless-output/uploads/template-s3.yaml",
+          "found": "AWS::S3::Bucket x1"
+        },
+        {
+          "file": "serverless-output/uploads/template-presigned-lambda.yaml",
+          "found": "AWS::Serverless::Function x1"
+        },
+        {
+          "file": "serverless-output/uploads/MIGRATION_GUIDE.md",
+          "found": "archivo presente"
+        },
+        {
+          "file": "serverless-output/uploads/STORAGE_STRATEGY_EVALUATION.md",
+          "found": "archivo presente"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-04-uploads/scripts/tests/test_s04_templates.py",
+        "skills/skill-04-uploads/scripts/tests/test_s04_presigned_handler.py",
+        "skills/skill-04-uploads/scripts/tests/test_s04_strategy_evaluation.py"
+      ],
+      "missing": []
     },
     {
       "id": "GAP-03",
-      "description": "Token blacklist in-memory",
-      "resolution": "DynamoDB TTL",
-      "template": "template-authorizer.yaml"
+      "status": "parcial",
+      "max_status": "parcial",
+      "evidence": [
+        {
+          "file": "serverless-output/strangler/template-authorizer.yaml",
+          "found": "AWS::DynamoDB::Table x1 con «TimeToLiveSpecification»"
+        },
+        {
+          "file": "serverless-output/strangler/template-authorizer.yaml",
+          "found": "AWS::Serverless::Function x1"
+        },
+        {
+          "file": "serverless-output/strangler/template-authorizer.yaml",
+          "found": "parámetro RevocationFailMode"
+        },
+        {
+          "file": "serverless-output/strangler/template-authorizer.yaml",
+          "found": "AWS::DynamoDB::Table x1"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-03-strangler/scripts/tests/test_s03_authorizer_handler.py",
+        "skills/skill-03-strangler/scripts/tests/test_s03_templates.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-04",
+      "status": "parcial",
+      "max_status": "parcial",
+      "evidence": [
+        {
+          "file": "serverless-output/persistence/sql-portability-report.json",
+          "found": "archivo presente"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-02-persistence/scripts/tests/test_s02_models.py",
+        "skills/skill-02-persistence/scripts/tests/test_s02_postgres.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-05",
+      "status": "cerrada",
+      "max_status": "cerrada",
+      "evidence": [
+        {
+          "file": "serverless-output/persistence/alembic/alembic.ini",
+          "found": "archivo presente"
+        },
+        {
+          "file": "serverless-output/persistence/alembic/env.py",
+          "found": "archivo presente"
+        },
+        {
+          "file": "serverless-output/persistence/alembic/versions/0001_initial.py",
+          "found": "archivo presente"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-02-persistence/scripts/tests/test_s02_alembic.py",
+        "skills/skill-02-persistence/scripts/tests/test_s02_postgres.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-06",
+      "status": "parcial",
+      "max_status": "parcial",
+      "evidence": [
+        {
+          "file": "serverless-output/persistence/template-vpc.yaml",
+          "found": "AWS::EC2::VPC x1"
+        },
+        {
+          "file": "serverless-output/persistence/template-vpc.yaml",
+          "found": "AWS::EC2::Subnet x4"
+        },
+        {
+          "file": "serverless-output/persistence/template-vpc.yaml",
+          "found": "AWS::EC2::SecurityGroup x2"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-02-persistence/scripts/tests/test_s02_templates.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-07",
+      "status": "parcial",
+      "max_status": "parcial",
+      "evidence": [
+        {
+          "file": "serverless-output/persistence/template-rds.yaml",
+          "found": "AWS::RDS::DBCluster x1"
+        },
+        {
+          "file": "serverless-output/persistence/template-rds.yaml",
+          "found": "AWS::RDS::DBProxy x1"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-02-persistence/scripts/tests/test_s02_templates.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-08",
+      "status": "parcial",
+      "max_status": "parcial",
+      "evidence": [
+        {
+          "file": "serverless-output/strangler/template-authorizer.yaml",
+          "found": "AWS::Serverless::Function x1"
+        },
+        {
+          "file": "serverless-output/strangler/template-api-gateway.yaml",
+          "found": "AWS::ApiGateway::Authorizer x1"
+        },
+        {
+          "file": "serverless-output/uploads/template-s3.yaml",
+          "found": "parámetro AllowedOrigins"
+        },
+        {
+          "file": "serverless-output/uploads/template-presigned-lambda.yaml",
+          "found": "parámetro AllowedOrigin"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-03-strangler/scripts/tests/test_s03_templates.py",
+        "skills/skill-04-uploads/scripts/tests/test_s04_templates.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-09",
+      "status": "cerrada",
+      "max_status": "cerrada",
+      "evidence": [
+        {
+          "file": "serverless-output/observability/template-observability.yaml",
+          "found": "AWS::CloudWatch::Alarm x25 (7 de 7 funciones Lambda)"
+        },
+        {
+          "file": "serverless-output/observability/template-observability.yaml",
+          "found": "AWS::CloudWatch::Dashboard x6 (5 de 5 módulos)"
+        },
+        {
+          "file": "serverless-output/observability/template-observability.yaml",
+          "found": "AWS::Logs::MetricFilter x7 (7 de 7 funciones Lambda)"
+        },
+        {
+          "file": "serverless-output/strangler/phases/template-api-phase-5.yaml",
+          "found": "Tracing: Active en 5 funciones (7 de 7 funciones Lambda)"
+        },
+        {
+          "file": "serverless-output/strangler/template-authorizer.yaml",
+          "found": "Tracing: Active en 1 función"
+        },
+        {
+          "file": "serverless-output/uploads/template-presigned-lambda.yaml",
+          "found": "Tracing: Active en 1 función"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-05-validator/scripts/tests/test_s05_observability.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-10",
+      "status": "cerrada",
+      "max_status": "cerrada",
+      "evidence": [
+        {
+          "file": "serverless-output/operations/events/auth.cambiar_password.json",
+          "found": "28 archivos que coinciden con operations/events/*.json (28 de 28 endpoints de despliegue directo)"
+        },
+        {
+          "file": "serverless-output/operations/tests/test_handlers_auth.py",
+          "found": "5 archivos que coinciden con operations/tests/test_handlers_*.py (5 de 5 módulos)"
+        },
+        {
+          "file": "serverless-output/operations/tests/test_authorizer.py",
+          "found": "1 archivo que coincide con operations/tests/test_*authorizer*.py"
+        },
+        {
+          "file": "serverless-output/operations/tests/test_presigned_upload.py",
+          "found": "1 archivo que coincide con operations/tests/test_*presigned*.py"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-05-validator/scripts/tests/test_s05_operations.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-11",
+      "status": "cerrada",
+      "max_status": "cerrada",
+      "evidence": [
+        {
+          "file": "serverless-output/operations/seed_dev_data.py",
+          "found": "archivo presente"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-05-validator/scripts/tests/test_s05_operations.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-12",
+      "status": "parcial",
+      "max_status": "parcial",
+      "evidence": [
+        {
+          "file": "serverless-output/persistence/template-ssm.yaml",
+          "found": "AWS::SSM::Parameter x4"
+        },
+        {
+          "file": "serverless-output/persistence/template-rds.yaml",
+          "found": "AWS::SecretsManager::Secret x1"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-02-persistence/scripts/tests/test_s02_templates.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-13",
+      "status": "cerrada",
+      "max_status": "cerrada",
+      "evidence": [
+        {
+          "file": "serverless-output/operations/env.json",
+          "found": "archivo presente"
+        },
+        {
+          "file": "serverless-output/operations/LOCAL_DEV.md",
+          "found": "archivo presente con «sam local start-api»"
+        }
+      ],
+      "verifying_tests": [
+        "skills/skill-05-validator/scripts/tests/test_s05_operations.py"
+      ],
+      "missing": []
+    },
+    {
+      "id": "GAP-14",
+      "status": "sin_automatizar",
+      "max_status": "parcial",
+      "evidence": [],
+      "verifying_tests": [],
+      "missing": []
     }
   ],
-  "critical_pending": [],
-  "non_critical_pending": 11,
-  "resolved_count": 3,
-  "pending_count": 11
+  "endpoint_completeness": {
+    "total": 29,
+    "direct": 28,
+    "requires_transformation": 1,
+    "checks": {
+      "route_in_final_phase": 29,
+      "compute_defined": 29,
+      "authorization_matches": 29,
+      "blocking_anti_patterns_resolved": 28
+    },
+    "endpoints": [
+      {
+        "id": "auth.register",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "auth.login",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "auth.perfil",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "auth.logout",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "auth.cambiar_password",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "clientes.listar_clientes",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "clientes.crear_cliente",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "clientes.obtener_cliente",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "clientes.actualizar_cliente",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "clientes.eliminar_cliente",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "clientes.historial_cliente",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "servicios.listar_servicios",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "servicios.listar_categorias",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "servicios.obtener_servicio",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "servicios.crear_servicio",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "servicios.actualizar_servicio",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "servicios.eliminar_servicio",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "transacciones.listar_ordenes",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "transacciones.crear_orden",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "transacciones.obtener_orden",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "transacciones.actualizar_orden",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "transacciones.cambiar_estado_orden",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "transacciones.subir_adjunto",
+        "requires_architectural_transformation": true,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": false
+        }
+      },
+      {
+        "id": "transacciones.cancelar_orden",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "reportes.resumen_negocio",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "reportes.reporte_ingresos",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "reportes.reporte_tecnicos",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "reportes.servicios_mas_solicitados",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      },
+      {
+        "id": "reportes.estado_cache",
+        "requires_architectural_transformation": false,
+        "checks": {
+          "route_in_final_phase": true,
+          "compute_defined": true,
+          "authorization_matches": true,
+          "blocking_anti_patterns_resolved": true
+        }
+      }
+    ]
+  }
 }

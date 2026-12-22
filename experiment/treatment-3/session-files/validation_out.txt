@@ -1,0 +1,60 @@
+======================================================================
+Skill 05 — Validador de Infraestructura
+Versión: 1.1.0
+======================================================================
+
+? Cargando manifest: c:\Users\Usuario\Documents\session-workspace\monolith\migration-manifest.json
+? Manifest cargado: 29 endpoints
+
+? Validando plantillas CloudFormation con cfn-lint y sam validate --lint...
+
+? Validando código Lambda (ast y requirements.txt)...
+   ? plantillas esperadas: aprobado — Existen las 6 plantillas esperadas
+   ? cfn-lint: aprobado — 28 plantillas revisadas con cfn-lint: 0 Errores y 0 Advertencias
+   ? sam validate --lint: aprobado — 7 plantillas con sam validate --lint: 7 aprobadas, 0 inválidas, 0 sin resultado
+   ? código Lambda (ast y requirements.txt): aprobado — 2 archivos de código Lambda sin errores
+
+? Evaluando el estado de las brechas de la matriz...
+? Brechas de la matriz: 14: 5 cerrada, 8 parcial, 1 sin_automatizar
+   GAP-01 Routing manual con if/elif: parcial (cobertura prevista)
+   GAP-02 Upload de archivos — cambio de contrato API: parcial (cobertura prevista)
+   GAP-03 Revocación de tokens — seguridad fail-open: parcial (cobertura prevista)
+   GAP-04 SQL strftime SQLite ? PostgreSQL: parcial (cobertura prevista)
+   GAP-05 Migraciones de base de datos: cerrada
+   GAP-06 VPC y cold start ElastiCache: parcial (cobertura prevista)
+   GAP-07 Infraestructura stateful (RDS, Redis): parcial (cobertura prevista)
+   GAP-08 CORS y seguridad API Gateway: parcial (cobertura prevista)
+   GAP-09 Observabilidad y monitoreo: cerrada
+   GAP-10 Suite de tests serverless: cerrada
+   GAP-11 Seed de datos: cerrada
+   GAP-12 Gestión de secretos: parcial (cobertura prevista)
+   GAP-13 Desarrollo local (serverless-offline): cerrada
+   GAP-14 Idempotencia y reintentos: sin_automatizar
+
+? Analizando cobertura de endpoints...
+? Cobertura: 28/28 endpoints directos completos (100.0%); 1 con transformación arquitectónica (contados aparte)
+
+? Generando reportes...
+
+? Escribiendo reportes en: c:\Users\Usuario\Documents\session-workspace\serverless-output\validation
+   ? validation-report.json
+   ? validation-report.md
+   ? deployment-checklist.md
+   ? gap-coverage.json
+
+? Reportes generados en: c:\Users\Usuario\Documents\session-workspace\serverless-output\validation
+
+======================================================================
+? Validación EXITOSA
+======================================================================
+
+? Infraestructura lista para desplegar!
+   • 28 plantillas y 2 archivos de código Lambda validados
+   • 28/28 endpoints directos completos (100.0%); 1 con transformación arquitectónica aparte
+   • Brechas: 5 cerrada, 8 parcial, 1 sin_automatizar (detalle en c:\Users\Usuario\Documents\session-workspace\serverless-output\validation/gap-coverage.json)
+
+? Próximos pasos:
+   1. Revisa c:\Users\Usuario\Documents\session-workspace\serverless-output\validation/deployment-checklist.md
+   2. Ejecuta los comandos de deployment en orden
+   3. Prueba los endpoints migrados
+

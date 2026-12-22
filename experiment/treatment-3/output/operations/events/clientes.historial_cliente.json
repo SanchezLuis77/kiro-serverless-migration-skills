@@ -1,0 +1,36 @@
+{
+  "_warning": "ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.",
+  "resource": "/api/clientes/{cliente_id}/historial",
+  "path": "/api/clientes/1/historial",
+  "httpMethod": "GET",
+  "headers": {
+    "Accept": "application/json",
+    "Authorization": "Bearer REEMPLAZAR_TOKEN_DE_PRUEBA"
+  },
+  "queryStringParameters": null,
+  "pathParameters": {
+    "cliente_id": "1"
+  },
+  "stageVariables": null,
+  "requestContext": {
+    "accountId": "123456789012",
+    "apiId": "ejemplo",
+    "stage": "dev",
+    "requestId": "ejemplo-request-id",
+    "resourcePath": "/api/clientes/{cliente_id}/historial",
+    "httpMethod": "GET",
+    "path": "/dev/api/clientes/1/historial",
+    "identity": {
+      "sourceIp": "127.0.0.1",
+      "userAgent": "ejemplo"
+    },
+    "authorizer": {
+      "principalId": "1",
+      "userId": "1",
+      "userEmail": "usuario@example.com",
+      "userRole": "tecnico"
+    }
+  },
+  "body": null,
+  "isBase64Encoded": false
+}

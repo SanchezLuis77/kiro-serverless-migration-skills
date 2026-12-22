@@ -1,0 +1,28 @@
+{
+  "_warning": "ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.",
+  "models_detected": 5,
+  "patterns": [
+    {
+      "file": "app/blueprints/reportes/routes.py",
+      "line": 149,
+      "function": "strftime",
+      "kind": "func",
+      "resolved": true,
+      "formats": [
+        {
+          "format": "%Y-%m",
+          "postgres": "to_char({col}, 'YYYY-MM')"
+        },
+        {
+          "format": "%Y-%W",
+          "postgres": "to_char({col}, 'YYYY') || '-' || lpad((((extract(doy from {col})::int - 1) + 7 - ((extract(dow from {col})::int + 6) % 7)) / 7)::text, 2, '0')"
+        },
+        {
+          "format": "%Y-%m-%d",
+          "postgres": "to_char({col}, 'YYYY-MM-DD')"
+        }
+      ]
+    }
+  ],
+  "adaptation_warnings": []
+}

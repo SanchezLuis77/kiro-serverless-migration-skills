@@ -1,0 +1,46 @@
+# ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 'Parámetros de SSM Parameter Store con la conexión a la base de datos - Skill 02'
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: 'taller'
+    Description: 'Nombre del ambiente (el mismo de template-vpc.yaml y template-rds.yaml)'
+
+Resources:
+  DBProxyEndpointParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${EnvironmentName}/db/proxy-endpoint'
+      Type: String
+      Description: 'Punto de enlace del RDS Proxy (usar este en las Lambdas)'
+      Value:
+        Fn::ImportValue: !Sub '${EnvironmentName}-DBProxyEndpoint'
+
+  DBNameParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${EnvironmentName}/db/name'
+      Type: String
+      Description: 'Nombre de la base de datos'
+      Value:
+        Fn::ImportValue: !Sub '${EnvironmentName}-DBName'
+
+  DBSecretArnParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${EnvironmentName}/db/secret-arn'
+      Type: String
+      Description: 'ARN del secreto de Secrets Manager con las credenciales (referencia; no contiene la contraseña)'
+      Value:
+        Fn::ImportValue: !Sub '${EnvironmentName}-DBSecretArn'
+
+  DBPortParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub '/${EnvironmentName}/db/port'
+      Type: String
+      Description: 'Puerto de PostgreSQL'
+      Value: '5432'

@@ -1,85 +1,327 @@
 {
-  "timestamp": "2026-12-03T16:42:22.567475Z",
+  "_warning": "ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.",
   "status": "success",
   "summary": {
-    "total_templates": 8,
-    "valid_templates": 8,
+    "total_templates": 28,
+    "valid_templates": 28,
+    "lambda_code_files": 2,
     "warnings": 0,
     "errors": 0
   },
+  "steps": [
+    {
+      "name": "plantillas esperadas",
+      "status": "aprobado",
+      "detail": "Existen las 6 plantillas esperadas"
+    },
+    {
+      "name": "cfn-lint",
+      "status": "aprobado",
+      "detail": "28 plantillas revisadas con cfn-lint: 0 Errores y 0 Advertencias"
+    },
+    {
+      "name": "sam validate --lint",
+      "status": "aprobado",
+      "detail": "7 plantillas con sam validate --lint: 7 aprobadas, 0 inválidas, 0 sin resultado"
+    },
+    {
+      "name": "código Lambda (ast y requirements.txt)",
+      "status": "aprobado",
+      "detail": "2 archivos de código Lambda sin errores"
+    }
+  ],
+  "not_executed": [],
   "templates": [
     {
-      "path": "serverless-output\\persistence\\template-vpc.yaml",
+      "path": "serverless-output/persistence/template-vpc.yaml",
+      "kind": "esperada",
       "skill": "skill-02",
-      "status": "valid",
+      "status": "aprobado",
+      "errors": [],
       "warnings": [],
-      "errors": []
+      "sam": {
+        "status": "aprobado",
+        "exit_code": 0,
+        "output": "serverless-output/persistence/template-vpc.yaml is a valid SAM Template"
+      }
     },
     {
-      "path": "serverless-output\\persistence\\template-rds.yaml",
+      "path": "serverless-output/persistence/template-rds.yaml",
+      "kind": "esperada",
       "skill": "skill-02",
-      "status": "valid",
+      "status": "aprobado",
+      "errors": [],
       "warnings": [],
-      "errors": []
+      "sam": {
+        "status": "aprobado",
+        "exit_code": 0,
+        "output": "serverless-output/persistence/template-rds.yaml is a valid SAM Template"
+      }
     },
     {
-      "path": "serverless-output\\strangler\\template-api-gateway.yaml",
+      "path": "serverless-output/strangler/template-api-gateway.yaml",
+      "kind": "esperada",
       "skill": "skill-03",
-      "status": "valid",
+      "status": "aprobado",
+      "errors": [],
       "warnings": [],
-      "errors": []
+      "sam": {
+        "status": "aprobado",
+        "exit_code": 0,
+        "output": "serverless-output/strangler/template-api-gateway.yaml is a valid SAM Template"
+      }
     },
     {
-      "path": "serverless-output\\strangler\\template-authorizer.yaml",
+      "path": "serverless-output/strangler/template-authorizer.yaml",
+      "kind": "esperada",
       "skill": "skill-03",
-      "status": "valid",
+      "status": "aprobado",
+      "errors": [],
       "warnings": [],
-      "errors": []
+      "sam": {
+        "status": "aprobado",
+        "exit_code": 0,
+        "output": "serverless-output/strangler/template-authorizer.yaml is a valid SAM Template"
+      }
     },
     {
-      "path": "serverless-output\\uploads\\template-s3.yaml",
+      "path": "serverless-output/uploads/template-s3.yaml",
+      "kind": "esperada",
       "skill": "skill-04",
-      "status": "valid",
+      "status": "aprobado",
+      "errors": [],
       "warnings": [],
-      "errors": []
+      "sam": {
+        "status": "aprobado",
+        "exit_code": 0,
+        "output": "serverless-output/uploads/template-s3.yaml is a valid SAM Template"
+      }
     },
     {
-      "path": "serverless-output\\uploads\\template-presigned-lambda.yaml",
+      "path": "serverless-output/uploads/template-presigned-lambda.yaml",
+      "kind": "esperada",
       "skill": "skill-04",
-      "status": "valid",
+      "status": "aprobado",
+      "errors": [],
       "warnings": [],
-      "errors": []
+      "sam": {
+        "status": "aprobado",
+        "exit_code": 0,
+        "output": "serverless-output/uploads/template-presigned-lambda.yaml is a valid SAM Template"
+      }
     },
     {
-      "path": "serverless-output\\strangler\\authorizer\\lambda_function.py",
+      "path": "serverless-output/observability/template-observability.yaml",
+      "kind": "observabilidad",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": [],
+      "sam": {
+        "status": "aprobado",
+        "exit_code": 0,
+        "output": "serverless-output/observability/template-observability.yaml is a valid SAM Template"
+      }
+    },
+    {
+      "path": "serverless-output/persistence/template-ssm.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/phases/template-api-phase-1.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/phases/template-api-phase-2.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/phases/template-api-phase-3.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/phases/template-api-phase-4.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/phases/template-api-phase-5.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-1-without-auth.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-2-without-auth.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-2-without-clientes.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-3-without-auth.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-3-without-clientes.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-3-without-servicios.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-4-without-auth.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-4-without-clientes.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-4-without-reportes.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-4-without-servicios.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-5-without-auth.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-5-without-clientes.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-5-without-reportes.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-5-without-servicios.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "path": "serverless-output/strangler/rollback/template-api-phase-5-without-transacciones.yaml",
+      "kind": "descubierta",
+      "skill": null,
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
+    }
+  ],
+  "lambda_code": [
+    {
+      "path": "serverless-output/strangler/authorizer/lambda_function.py",
+      "kind": "esperada",
       "skill": "skill-03",
-      "status": "valid",
-      "warnings": [],
-      "errors": []
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
     },
     {
-      "path": "serverless-output\\uploads\\presigned-function\\lambda_function.py",
+      "path": "serverless-output/uploads/presigned-function/lambda_function.py",
+      "kind": "esperada",
       "skill": "skill-04",
-      "status": "valid",
-      "warnings": [],
-      "errors": []
+      "status": "aprobado",
+      "errors": [],
+      "warnings": []
     }
   ],
   "coverage": {
     "total_endpoints": 29,
-    "covered_endpoints": 29,
+    "direct_endpoints": 28,
+    "requires_transformation": 1,
+    "covered_endpoints": 28,
     "percentage": 100.0
   },
   "gaps": {
     "total": 14,
-    "resolved": 3,
-    "pending": 11,
-    "critical_resolved": [
-      "GAP-01",
-      "GAP-02",
-      "GAP-03"
-    ],
-    "critical_pending": []
+    "cerrada": 5,
+    "parcial": 8,
+    "sin_automatizar": 1
   },
   "deployment_ready": true
 }

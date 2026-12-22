@@ -1,0 +1,28 @@
+{
+  "_warning": "ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.",
+  "resource": "/api/auth/register",
+  "path": "/api/auth/register",
+  "httpMethod": "POST",
+  "headers": {
+    "Accept": "application/json",
+    "Content-Type": "application/json"
+  },
+  "queryStringParameters": null,
+  "pathParameters": null,
+  "stageVariables": null,
+  "requestContext": {
+    "accountId": "123456789012",
+    "apiId": "ejemplo",
+    "stage": "dev",
+    "requestId": "ejemplo-request-id",
+    "resourcePath": "/api/auth/register",
+    "httpMethod": "POST",
+    "path": "/dev/api/auth/register",
+    "identity": {
+      "sourceIp": "127.0.0.1",
+      "userAgent": "ejemplo"
+    }
+  },
+  "body": "{}",
+  "isBase64Encoded": false
+}

@@ -1,4 +1,6 @@
+# ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.
 AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
 Description: >
   S3 bucket para uploads del monolito migrado a serverless.
   Generado por Skill 04 — Upload Migrator.
@@ -10,6 +12,11 @@ Parameters:
     AllowedValues: [dev, staging, prod]
     Description: Ambiente de despliegue
 
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Default: 'https://localhost:3000,https://example.com'
+    Description: 'Orígenes que el navegador puede usar para subir al bucket (CORS), separados por comas. Por defecto, la lista de --allowed-origins del generador.'
+
 Resources:
   # ====================================================================
   # S3 Bucket — Almacenamiento de archivos subidos por usuarios
@@ -17,7 +24,7 @@ Resources:
   UploadBucket:
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: !Sub 'taller-uploads-0ae08399-${Environment}'
+      BucketName: !Sub 'taller-uploads-becb2832-${Environment}'
       VersioningConfiguration:
         Status: Enabled
       BucketEncryption:
@@ -31,9 +38,7 @@ Resources:
         RestrictPublicBuckets: true
       CorsConfiguration:
         CorsRules:
-          - AllowedOrigins:
-              - 'https://localhost:3000'
-              - 'https://tu-app.com'
+          - AllowedOrigins: !Ref AllowedOrigins
             AllowedMethods:
               - POST
             AllowedHeaders:

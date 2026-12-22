@@ -1,4 +1,6 @@
+# ADVERTENCIA DE REVISIÓN PROFESIONAL: este archivo lo generó un Skill de forma automática. Antes de aplicarlo en un entorno productivo, un profesional debe revisar los permisos de IAM, la configuración de CORS, los costos estimados y los mecanismos de autenticación.
 AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
 Description: 'RDS Aurora Serverless v2 + RDS Proxy - Skill 02'
 
 Parameters:
@@ -11,35 +13,23 @@ Parameters:
     Type: String
     Default: 'taller_db'
     Description: 'Nombre de la base de datos'
-
-  DBUsername:
-    Type: String
-    Default: 'admin'
-    Description: 'Usuario master de la base de datos'
-    NoEcho: true
-
-  DBPassword:
-    Type: String
-    NoEcho: true
-    Description: 'Contraseña master (mínimo 8 caracteres)'
-    MinLength: 8
+    AllowedPattern: '[A-Za-z][A-Za-z0-9_]{0,62}'
+    ConstraintDescription: 'Empieza por una letra; solo letras, números y guion bajo (máximo 63 caracteres)'
 
 Resources:
-  # Secret en Secrets Manager para credenciales RDS
+  # Secreto con las credenciales del usuario master. Lo genera el stack (la contraseña no se
+  # escribe en ningún archivo ni se pasa como parámetro). Sin signos de puntuación: la
+  # contraseña sirve tal cual en una URL de conexión (DATABASE_URL).
   DBSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
       Name: !Sub '${EnvironmentName}-rds-secret'
-      Description: 'Credenciales RDS Aurora'
-      SecretString: !Sub |
-        {
-          "username": "${DBUsername}",
-          "password": "${DBPassword}",
-          "engine": "postgres",
-          "host": "${DBCluster.Endpoint.Address}",
-          "port": 5432,
-          "dbname": "${DBName}"
-        }
+      Description: 'Credenciales del usuario master de Aurora, generadas por el stack'
+      GenerateSecretString:
+        SecretStringTemplate: '{"username": "dbadmin"}'
+        GenerateStringKey: 'password'
+        PasswordLength: 32
+        ExcludePunctuation: true
 
   # DB Subnet Group
   DBSubnetGroup:
@@ -55,15 +45,19 @@ Resources:
           Value: !Sub '${EnvironmentName}-db-subnet-group'
 
   # Aurora Serverless v2 Cluster
+  # EngineVersion: versión menor 15.x vigente al generar el Skill (misma versión mayor que la
+  # imagen de PostgreSQL de las pruebas). AWS retira versiones menores con el tiempo: revísala
+  # antes de cada despliegue con
+  #   aws rds describe-db-engine-versions --engine aurora-postgresql --engine-version 15.19
   DBCluster:
     Type: AWS::RDS::DBCluster
     Properties:
       Engine: aurora-postgresql
       EngineMode: provisioned
-      EngineVersion: '15.4'
+      EngineVersion: '15.19'
       DatabaseName: !Ref DBName
-      MasterUsername: !Ref DBUsername
-      MasterUserPassword: !Ref DBPassword
+      MasterUsername: !Sub '{{resolve:secretsmanager:${DBSecret}:SecretString:username}}'
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DBSecret}:SecretString:password}}'
       DBSubnetGroupName: !Ref DBSubnetGroup
       VpcSecurityGroupIds:
         - Fn::ImportValue: !Sub '${EnvironmentName}-RDSSG'
@@ -78,6 +72,14 @@ Resources:
       Tags:
         - Key: Name
           Value: !Sub '${EnvironmentName}-aurora-cluster'
+
+  # Enlaza el secreto con el clúster (agrega host, puerto y motor al JSON del secreto)
+  DBSecretAttachment:
+    Type: AWS::SecretsManager::SecretTargetAttachment
+    Properties:
+      SecretId: !Ref DBSecret
+      TargetId: !Ref DBCluster
+      TargetType: AWS::RDS::DBCluster
 
   # Aurora Instance (Serverless v2)
   DBInstance1:
@@ -113,15 +115,17 @@ Resources:
         - Key: Name
           Value: !Sub '${EnvironmentName}-rds-proxy'
 
+  # El destino del proxy se registra cuando el clúster ya tiene su instancia de escritura
   DBProxyTargetGroup:
     Type: AWS::RDS::DBProxyTargetGroup
+    DependsOn: DBInstance1
     Properties:
       DBProxyName: !Ref DBProxy
       TargetGroupName: default
       DBClusterIdentifiers:
         - !Ref DBCluster
 
-  # IAM Role para RDS Proxy
+  # IAM Role para RDS Proxy: solo lee el secreto de credenciales
   DBProxyRole:
     Type: AWS::IAM::Role
     Properties:
@@ -132,8 +136,6 @@ Resources:
             Principal:
               Service: rds.amazonaws.com
             Action: 'sts:AssumeRole'
-      ManagedPolicyArns:
-        - 'arn:aws:iam::aws:policy/service-role/AmazonRDSProxyExecutionRole'
       Policies:
         - PolicyName: DBProxySecretsAccess
           PolicyDocument:
