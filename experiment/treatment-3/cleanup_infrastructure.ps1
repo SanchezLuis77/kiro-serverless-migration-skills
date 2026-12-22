@@ -232,12 +232,20 @@ Write-Log "PHASE 2: Deleting CloudFormation Stacks" "INFO"
 # Define deletion order (reverse of deployment order)
 # El stack del API importa los exports del authorizer (ARN de la función y de la tabla): CloudFormation
 # no deja borrar un stack cuyos exports están en uso, así que api-complete va ANTES que authorizer.
+# Plan de MET-3 (experiment/treatment-3/deploy-plan.json): observability importa del API y de RDS; el API importa del
+# authorizer y de la VPC; presigned-lambda importa de s3 y del authorizer; ssm importa de rds; rds importa de la VPC.
+# `baseline` es el stack del intento sobre el Baseline (puede no existir). Los nombres de T3 anteriores (api-complete,
+# api-gateway, dynamodb) se conservan: borrar un stack que no existe no es un error.
 $StacksToDelete = @(
+    "$ProjectPrefix-baseline",
+    "$ProjectPrefix-observability",
+    "$ProjectPrefix-api",
     "$ProjectPrefix-api-complete",
     "$ProjectPrefix-presigned-lambda",
     "$ProjectPrefix-api-gateway",
     "$ProjectPrefix-authorizer",
     "$ProjectPrefix-s3",
+    "$ProjectPrefix-ssm",
     "$ProjectPrefix-dynamodb",
     "$ProjectPrefix-rds",
     "$ProjectPrefix-vpc"
@@ -273,6 +281,18 @@ foreach ($CodeBucket in $CodeBuckets) {
 }
 
 # =============================================================================
+# PHASE 2c: DELETE THE FINAL SNAPSHOT OF THE AURORA CLUSTER (CloudFormation takes one when it deletes a DBCluster)
+# =============================================================================
+Write-Log ""
+Write-Log "PHASE 2c: Deleting final cluster snapshots" "INFO"
+$Snapshots = (aws rds describe-db-cluster-snapshots --snapshot-type manual --region $Region | ConvertFrom-Json).DBClusterSnapshots | Where-Object { $_.DBClusterSnapshotIdentifier -like "$ProjectPrefix*" }
+foreach ($Snapshot in $Snapshots) {
+    Write-Log "Found cluster snapshot: $($Snapshot.DBClusterSnapshotIdentifier)" "INFO"
+    aws rds delete-db-cluster-snapshot --db-cluster-snapshot-identifier $Snapshot.DBClusterSnapshotIdentifier --region $Region 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) { Write-Log "Deleted snapshot: $($Snapshot.DBClusterSnapshotIdentifier)" "SUCCESS" }
+    else { Write-Log "Could not delete snapshot: $($Snapshot.DBClusterSnapshotIdentifier)" "ERROR"; $CleanupResults.Success = $false }
+}
+# =============================================================================
 # PHASE 3: VERIFY ALL RESOURCES DELETED
 # =============================================================================
 
@@ -281,8 +301,10 @@ Write-Log "PHASE 3: Verifying Cleanup" "INFO"
 
 # Check for remaining stacks
 Write-Log "Checking for remaining CloudFormation stacks..."
-$RemainingStacks = aws cloudformation list-stacks --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE --region $Region | ConvertFrom-Json
-$ProjectStacks = $RemainingStacks.StackSummaries | Where-Object { $_.StackName -like "*$ProjectPrefix*" }
+# Cualquier estado salvo DELETE_COMPLETE cuenta como stack que queda: ROLLBACK_COMPLETE, CREATE_FAILED y DELETE_FAILED
+# tambien dejan recursos (o el propio stack) en la cuenta.
+$RemainingStacks = aws cloudformation list-stacks --region $Region | ConvertFrom-Json
+$ProjectStacks = @($RemainingStacks.StackSummaries | Where-Object { $_.StackName -like "*$ProjectPrefix*" -and $_.StackStatus -ne "DELETE_COMPLETE" })
 
 if ($ProjectStacks.Count -gt 0) {
     Write-Log "Found $($ProjectStacks.Count) remaining stacks:" "WARNING"
@@ -296,7 +318,7 @@ if ($ProjectStacks.Count -gt 0) {
 # Check for remaining S3 buckets
 Write-Log "Checking for remaining S3 buckets..."
 $Buckets = aws s3api list-buckets --region $Region | ConvertFrom-Json
-$ProjectBuckets = $Buckets.Buckets | Where-Object { $_.Name -like "*$ProjectPrefix*" }
+$ProjectBuckets = @($Buckets.Buckets | Where-Object { $_.Name -like "*$ProjectPrefix*" -or $_.Name -like "kiro-lambda-code-*" })
 
 if ($ProjectBuckets.Count -gt 0) {
     Write-Log "Found $($ProjectBuckets.Count) remaining buckets:" "WARNING"

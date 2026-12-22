@@ -1,0 +1,145 @@
+{
+  "version": "1.0.0",
+  "region": "us-east-1",
+  "currency": "USD",
+  "hours_per_month": 730,
+  "consulted": "2026-12-22",
+  "how_consulted": "Lista de precios oficial de AWS (Price List bulk API, region us-east-1), descargada y leida el 2026-12-22; las paginas oficiales se citan donde traen la cifra en HTML estatico.",
+  "rates": [
+    {
+      "id": "nat_gateway",
+      "resource_types": [
+        "AWS::EC2::NatGateway"
+      ],
+      "unit": "hora",
+      "usd_per_unit": 0.045,
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/us-east-1/index.json",
+      "source_detail": "usagetype NatGateway-Hours, sku M2YSHUBETB3JX4M4: $0.045 per NAT Gateway Hour",
+      "price_list_published": "2026-12-22T00:01:54Z",
+      "consulted": "2026-12-22",
+      "status": "verificada",
+      "official_page": "https://aws.amazon.com/vpc/pricing/"
+    },
+    {
+      "id": "public_ipv4",
+      "resource_types": [
+        "AWS::EC2::EIP"
+      ],
+      "unit": "hora",
+      "usd_per_unit": 0.005,
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/current/us-east-1/index.json",
+      "source_detail": "usagetype USE1-PublicIPv4:InUseAddress: $0.005 per In-use public IPv4 address per hour",
+      "price_list_published": "2026-12-14T17:14:13Z",
+      "consulted": "2026-12-22",
+      "status": "verificada",
+      "official_page": "https://aws.amazon.com/vpc/pricing/"
+    },
+    {
+      "id": "aurora_serverless_v2_postgresql",
+      "resource_types": [
+        "AWS::RDS::DBInstance"
+      ],
+      "unit": "ACU-hora",
+      "usd_per_unit": 0.12,
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.json",
+      "source_detail": "usagetype Aurora:ServerlessV2Usage, Aurora PostgreSQL, sku AVKW7ZJP8D72HNQC: USD 0.12 per Aurora Capacity Unit hour",
+      "price_list_published": "2026-12-18T17:57:24Z",
+      "consulted": "2026-12-22",
+      "status": "verificada",
+      "official_page": "https://aws.amazon.com/rds/aurora/pricing/",
+      "assumption": "Se estima el consumo en la capacidad maxima de la plantilla (ServerlessV2ScalingConfiguration.MaxCapacity), como cota superior."
+    },
+    {
+      "id": "rds_proxy_serverless_v2",
+      "resource_types": [
+        "AWS::RDS::DBProxy"
+      ],
+      "unit": "ACU-hora",
+      "usd_per_unit": 0.015,
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.json",
+      "source_detail": "usagetype USE1-RDS:Proxy-ASv2-Usage, Aurora PostgreSQL, sku 6VA5UEK8VFCNBSTZ: $0.015 per hour per ACU of the underlying Serverless v2 instance running RDS Proxy",
+      "price_list_published": "2026-12-18T17:57:24Z",
+      "consulted": "2026-12-22",
+      "status": "verificada",
+      "official_page": "https://aws.amazon.com/rds/proxy/pricing/",
+      "assumption": "Se estiman 8 ACU facturadas como cota superior.",
+      "unverified": [
+        "El minimo de 8 ACU no aparece en la pagina oficial de precios ni en la lista de precios; solo en fuentes de terceros. Si el minimo es menor, el costo real es menor que el estimado."
+      ]
+    },
+    {
+      "id": "network_load_balancer",
+      "resource_types": [
+        "AWS::ElasticLoadBalancingV2::LoadBalancer"
+      ],
+      "unit": "hora",
+      "usd_per_unit": 0.0225,
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSELB/current/us-east-1/index.json",
+      "source_detail": "Load Balancer-Network, LoadBalancerUsage: $0.0225 per Network LoadBalancer-hour; LCUUsage: $0.006 per LCU-hour",
+      "price_list_published": "2026-12-10T17:54:11Z",
+      "consulted": "2026-12-22",
+      "status": "verificada",
+      "official_page": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+      "assumption": "Se suma 1 LCU-hora ($0.006) al cargo por hora del balanceador."
+    },
+    {
+      "id": "secrets_manager_secret",
+      "resource_types": [
+        "AWS::SecretsManager::Secret"
+      ],
+      "unit": "mes",
+      "usd_per_unit": 0.4,
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSSecretsManager/current/us-east-1/index.json",
+      "source_detail": "USE1-AWSSecretsManager-Secrets: $0.40 per Secret",
+      "price_list_published": "2026-12-10T17:54:28Z",
+      "consulted": "2026-12-22",
+      "status": "verificada",
+      "official_page": "https://aws.amazon.com/secrets-manager/pricing/"
+    },
+    {
+      "id": "cloudwatch_alarm",
+      "resource_types": [
+        "AWS::CloudWatch::Alarm"
+      ],
+      "unit": "mes",
+      "usd_per_unit": 0.1,
+      "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/us-east-1/index.json",
+      "source_detail": "CW:AlarmMonitorUsage: $0.10 per alarm metric month (standard resolution) - US East (Northern Virginia)",
+      "price_list_published": "2026-12-17T17:17:58Z",
+      "consulted": "2026-12-22",
+      "status": "verificada",
+      "official_page": "https://aws.amazon.com/cloudwatch/pricing/"
+    },
+    {
+      "id": "cloudwatch_dashboard",
+      "resource_types": [
+        "AWS::CloudWatch::Dashboard"
+      ],
+      "unit": "mes",
+      "usd_per_unit": 3.0,
+      "source": "https://aws.amazon.com/cloudwatch/pricing/",
+      "source_detail": "No aparece en la lista de precios de CloudWatch ni en el HTML estatico de la pagina.",
+      "price_list_published": null,
+      "consulted": "2026-12-22",
+      "status": "no verificada",
+      "official_page": "https://aws.amazon.com/cloudwatch/pricing/",
+      "unverified": [
+        "El valor de 3 USD por dashboard y mes no se pudo confirmar el 2026-12-22 en una fuente oficial consultable; se incluye como cota conservadora sin descontar el uso gratuito."
+      ]
+    }
+  ],
+  "usage_based_not_estimated": {
+    "resource_types": [
+      "AWS::ApiGateway::RestApi",
+      "AWS::Serverless::Api",
+      "AWS::Lambda::Function",
+      "AWS::Serverless::Function",
+      "AWS::DynamoDB::Table",
+      "AWS::S3::Bucket",
+      "AWS::SNS::Topic",
+      "AWS::Logs::LogGroup",
+      "AWS::RDS::DBCluster (almacenamiento y E/S)"
+    ],
+    "reason": "Se cobran por uso (peticiones, invocaciones, GB almacenados, E/S) y la medicion no genera trafico de usuarios; no se les asigna una tarifa por hora."
+  }
+}

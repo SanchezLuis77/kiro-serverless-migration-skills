@@ -1,0 +1,220 @@
+{
+  "project_prefix": "kiro-migration",
+  "environment_name": "taller",
+  "code_bucket": "kiro-lambda-code-<cuenta>-<n>",
+  "code_bucket_note": "Lo crea el Medidor antes del primer despliegue (fuera de CloudFormation) y lo borra la limpieza; recibe los paquetes de las funciones y los artefactos de `sam deploy` (--s3-bucket).",
+  "session_hours": 6,
+  "deploy_tool": "sam deploy",
+  "stacks": [
+    {
+      "name": "kiro-migration-vpc",
+      "template": "experiment/treatment-3/output/persistence/template-vpc.yaml",
+      "build": false,
+      "capabilities": [],
+      "parameters": {
+        "EnvironmentName": {
+          "origin": "literal",
+          "value": "taller"
+        }
+      },
+      "requires_container_image": false
+    },
+    {
+      "name": "kiro-migration-rds",
+      "template": "experiment/treatment-3/output/persistence/template-rds.yaml",
+      "build": false,
+      "capabilities": [
+        "CAPABILITY_IAM"
+      ],
+      "parameters": {
+        "EnvironmentName": {
+          "origin": "literal",
+          "value": "taller"
+        }
+      },
+      "requires_container_image": false
+    },
+    {
+      "name": "kiro-migration-ssm",
+      "template": "experiment/treatment-3/output/persistence/template-ssm.yaml",
+      "build": false,
+      "capabilities": [],
+      "parameters": {
+        "EnvironmentName": {
+          "origin": "literal",
+          "value": "taller"
+        }
+      },
+      "requires_container_image": false
+    },
+    {
+      "name": "kiro-migration-authorizer",
+      "template": "experiment/treatment-3/output/strangler/template-authorizer.yaml",
+      "build": false,
+      "prepare": "pip_install_authorizer",
+      "capabilities": [
+        "CAPABILITY_IAM"
+      ],
+      "parameters": {
+        "EnvironmentName": {
+          "origin": "literal",
+          "value": "taller"
+        },
+        "JWTSecretKey": {
+          "origin": "env",
+          "env": "MET3_JWT_SECRET",
+          "secret": true
+        }
+      },
+      "requires_container_image": false
+    },
+    {
+      "name": "kiro-migration-s3",
+      "template": "experiment/treatment-3/output/uploads/template-s3.yaml",
+      "build": false,
+      "capabilities": [
+        "CAPABILITY_IAM"
+      ],
+      "parameters": {
+        "Environment": {
+          "origin": "literal",
+          "value": "dev"
+        }
+      },
+      "requires_container_image": false
+    },
+    {
+      "name": "kiro-migration-api",
+      "template": "experiment/treatment-3/output/strangler/phases/template-api-phase-5.yaml",
+      "build": false,
+      "prepare": "upload_function_packages",
+      "capabilities": [
+        "CAPABILITY_IAM"
+      ],
+      "parameters": {
+        "EnvironmentName": {
+          "origin": "literal",
+          "value": "taller"
+        },
+        "ApiStageName": {
+          "origin": "literal",
+          "value": "prod"
+        },
+        "LambdaCodeBucket": {
+          "origin": "env",
+          "env": "MET3_CODE_BUCKET"
+        },
+        "JWTSecretKey": {
+          "origin": "env",
+          "env": "MET3_JWT_SECRET",
+          "secret": true
+        },
+        "AttachmentsBucketName": {
+          "origin": "stack_output",
+          "stack": "kiro-migration-s3",
+          "output": "BucketName"
+        },
+        "AuthCodeKey": {
+          "origin": "literal",
+          "value": "auth/auth.zip"
+        },
+        "ClientesCodeKey": {
+          "origin": "literal",
+          "value": "clientes/clientes.zip"
+        },
+        "ServiciosCodeKey": {
+          "origin": "literal",
+          "value": "servicios/servicios.zip"
+        },
+        "TransaccionesCodeKey": {
+          "origin": "literal",
+          "value": "transacciones/transacciones.zip"
+        },
+        "ReportesCodeKey": {
+          "origin": "literal",
+          "value": "reportes/reportes.zip"
+        }
+      },
+      "requires_container_image": false
+    },
+    {
+      "name": "kiro-migration-presigned-lambda",
+      "template": "experiment/treatment-3/output/uploads/template-presigned-lambda.yaml",
+      "build": true,
+      "capabilities": [
+        "CAPABILITY_IAM"
+      ],
+      "parameters": {
+        "Environment": {
+          "origin": "literal",
+          "value": "dev"
+        },
+        "BucketStackName": {
+          "origin": "literal",
+          "value": "kiro-migration-s3"
+        },
+        "AuthorizerFunctionArn": {
+          "origin": "stack_output",
+          "stack": "kiro-migration-authorizer",
+          "output": "AuthorizerFunctionArn"
+        }
+      },
+      "requires_container_image": false
+    },
+    {
+      "name": "kiro-migration-observability",
+      "template": "experiment/treatment-3/output/observability/template-observability.yaml",
+      "build": false,
+      "capabilities": [],
+      "parameters": {
+        "EnvironmentName": {
+          "origin": "literal",
+          "value": "taller"
+        }
+      },
+      "requires_container_image": false
+    }
+  ],
+  "function_packages": {
+    "note": "La guía del Skill 03 dice que el código de las funciones lo aporta el desarrollador. T3 no produjo handlers: se empaquetan, tal como se entregaron, los del Baseline (`monolith/serverless_taller`): `handler.py` del módulo en la raíz del zip más la carpeta `shared/`.",
+    "handlers_root": "monolith/serverless_taller",
+    "modules": [
+      {
+        "module": "auth",
+        "key": "auth/auth.zip"
+      },
+      {
+        "module": "clientes",
+        "key": "clientes/clientes.zip"
+      },
+      {
+        "module": "servicios",
+        "key": "servicios/servicios.zip"
+      },
+      {
+        "module": "transacciones",
+        "key": "transacciones/transacciones.zip"
+      },
+      {
+        "module": "reportes",
+        "key": "reportes/reportes.zip"
+      }
+    ]
+  },
+  "final_phase": 5,
+  "phases_not_deployed": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "static_only_templates": {
+    "note": "Se validan de forma estática (cfn-lint y `sam validate --lint`) y no se despliegan: las fases 0 a 4 son el mismo stack del API en estados anteriores y los rollbacks son reversiones de módulo. El Monolito_Referencia no genera plantillas de Fargate ni de App Runner, así que ninguna exige imagen de contenedor.",
+    "patterns": [
+      "experiment/treatment-3/output/strangler/template-api-gateway.yaml",
+      "experiment/treatment-3/output/strangler/phases/template-api-phase-[1-4].yaml",
+      "experiment/treatment-3/output/strangler/rollback/*.yaml"
+    ]
+  }
+}
