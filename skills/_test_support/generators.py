@@ -797,3 +797,30 @@ def jwt_tokens(secret: Optional[str] = None, kinds: Optional[Sequence[str]] = No
     return _jwt_token(
         tuple(kinds) if kinds is not None else monolith_jwt.JWT_TOKEN_KINDS,
         secret if secret is not None else monolith_jwt.DEFAULT_JWT_SECRET)
+
+
+# --- MET-1: las ocho cifras y el orden de los casos (tarea 22.2; R20.16, R20.17, Property 43) -------------------------
+
+MET1_RUNS = tuple((environment, variant) for environment in ("entregado", "comun")
+                  for variant in ("with_declared_corrections", "as_delivered"))
+
+
+@st.composite
+def _met1_run(draw, allow_unmeasured: bool) -> dict:
+    if allow_unmeasured and draw(st.booleans()):
+        return {"status": "no medido", "reason": draw(st.sampled_from(("motor de Docker sin iniciar", "sin PostgreSQL")))}
+    return {"status": "medido", "functional": draw(st.integers(min_value=0, max_value=29))}
+
+
+def met1_figures(allow_unmeasured: bool = True) -> st.SearchStrategy:
+    """Ocho ejecuciones por tratamiento (dos Entornos por dos Variantes): conteo de 0 a 29 y estado `medido` o `no medido`.
+
+    Devuelve `{"t3": {(entorno, variante): ejecucion}, "baseline": {...}}`.
+    """
+    runs = st.fixed_dictionaries({key: _met1_run(allow_unmeasured) for key in MET1_RUNS})
+    return st.fixed_dictionaries({"t3": runs, "baseline": runs})
+
+
+def case_orders(case_ids: Sequence[str]) -> st.SearchStrategy:
+    """Permutaciones del orden en que se ejecutan los casos funcionales."""
+    return st.permutations(list(case_ids))

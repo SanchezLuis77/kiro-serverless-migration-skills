@@ -35,12 +35,23 @@ def _skill_marker_for(path: Path, rootpath: Path):
     return f"skill0{match.group(1)}" if match else None
 
 
+def _is_evaluation_test(path: Path, rootpath: Path) -> bool:
+    """True para las pruebas de los medidores de la evaluacion (`experiment/scripts/tests/`): marcador `evaluation`."""
+    try:
+        parts = path.resolve().relative_to(rootpath.resolve()).parts
+    except ValueError:
+        return False
+    return parts[:3] == ("experiment", "scripts", "tests")
+
+
 def pytest_collection_modifyitems(config, items):
     rootpath = Path(config.rootpath)
     for item in items:
         name = _skill_marker_for(Path(str(item.path)), rootpath)
         if name is not None:
             item.add_marker(getattr(pytest.mark, name))
+        if _is_evaluation_test(Path(str(item.path)), rootpath):
+            item.add_marker(pytest.mark.evaluation)
 
 
 def pytest_runtest_setup(item):
