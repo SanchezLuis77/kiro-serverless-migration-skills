@@ -1,0 +1,106 @@
+{
+  "run": {
+    "commit": "9760423923893e847c2fd56b2ec69748a9f54fef",
+    "date": "2026-12-22",
+    "python": "3.11.9",
+    "tools": {
+      "cfn-lint": "1.61.0",
+      "sam": null,
+      "aws": "2.43.7",
+      "docker": {
+        "client": "29.1.3",
+        "engine": "29.1.3"
+      }
+    },
+    "postgres_image": "postgres:15.4"
+  },
+  "metric": "MET-1",
+  "status": "medido",
+  "total_endpoints": 29,
+  "threshold": {
+    "percent": 85,
+    "min_endpoints": 25
+  },
+  "figures": [
+    {
+      "n": 1,
+      "treatment": "t3",
+      "environment": "entregado",
+      "variant": "with_declared_corrections",
+      "functional": 23,
+      "percent": 79.3,
+      "role": "principal"
+    },
+    {
+      "n": 2,
+      "treatment": "baseline",
+      "environment": "entregado",
+      "variant": "with_declared_corrections",
+      "functional": 0,
+      "percent": 0.0,
+      "role": "comparable"
+    },
+    {
+      "n": 3,
+      "treatment": "t3",
+      "environment": "comun",
+      "variant": "with_declared_corrections",
+      "functional": 23,
+      "percent": 79.3,
+      "role": "control"
+    },
+    {
+      "n": 4,
+      "treatment": "baseline",
+      "environment": "comun",
+      "variant": "with_declared_corrections",
+      "functional": 23,
+      "percent": 79.3,
+      "role": "control"
+    },
+    {
+      "n": 5,
+      "treatment": "t3",
+      "environment": "entregado",
+      "variant": "as_delivered",
+      "functional": 0,
+      "percent": 0.0,
+      "role": "control"
+    },
+    {
+      "n": 6,
+      "treatment": "baseline",
+      "environment": "entregado",
+      "variant": "as_delivered",
+      "functional": 0,
+      "percent": 0.0,
+      "role": "control"
+    },
+    {
+      "n": 7,
+      "treatment": "t3",
+      "environment": "comun",
+      "variant": "as_delivered",
+      "functional": 0,
+      "percent": 0.0,
+      "role": "control"
+    },
+    {
+      "n": 8,
+      "treatment": "baseline",
+      "environment": "comun",
+      "variant": "as_delivered",
+      "functional": 0,
+      "percent": 0.0,
+      "role": "control"
+    }
+  ],
+  "threshold_met_on_principal": false,
+  "improvement": {
+    "absolute_endpoints": 23,
+    "absolute_percentage_points": 79.3,
+    "relative_percent": null,
+    "relative_undefined_reason": "cifra comparable 0"
+  },
+  "baseline_common_ge_t3": true
+}
