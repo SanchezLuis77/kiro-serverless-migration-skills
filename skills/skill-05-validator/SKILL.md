@@ -73,6 +73,8 @@ Códigos de salida:
 El script escribe en `validation/` el reporte JSON, el reporte Markdown, el checklist de despliegue y el análisis de brechas (`gap-coverage.json`), y con `--generate` crea además `observability/` y `operations/`. La lista exacta está en «Output generado».
 
 
+**Duración.** La validación ejecuta `cfn-lint` sobre todas las plantillas y `sam validate --lint` sobre las plantillas SAM, y el script no escribe nada en la consola mientras lo hace: tarda unos minutos (`cfn-lint` tiene un límite de 900 s). Ejecuta el validador **una sola vez** y espera a que termine. No lo relances ni abras otra ejecución mientras corre: varias ejecuciones a la vez escriben en las mismas carpetas de salida y pueden dejar la terminal sin responder.
+
 ### Paso 3 — Presentar el resumen al desarrollador
 
 Presenta la siguiente información de forma estructurada, tomada de `validation/validation-report.json` y `validation/gap-coverage.json`:

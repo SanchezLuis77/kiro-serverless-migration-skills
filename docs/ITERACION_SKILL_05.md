@@ -254,3 +254,13 @@ Resumen: 5 `cerrada` (GAP-05, 09, 10, 11 y 13), 8 `parcial` y 1 `sin_automatizar
 - CI de GitHub, commit `b278912`: Linux 2540 passed, 1 skipped y 1 xfailed (24 min 33 s); Windows 2496 passed, 45 skipped y 1 xfailed (40 min 55 s); sin fallos en ninguno.
 - `validate_spec_format` sin problemas en `.kiro/specs/skill-05-validator/requirements.md` y `design.md`.
 - Sesión en Kiro IDE (tarea 18.1): pendiente del investigador.
+
+## Sesión 18.1 en Kiro (2026-12-22): aviso de duración en el Paso 2
+
+Cláusula: FAS-3 (cada iteración incluye una sesión de prueba con Kiro que verifica la activación del Skill y la mejora de la salida) y OE3. Registro de la sesión: `docs/sesiones-kiro/sesion-18.1-skill-05.md`.
+
+- **Hallazgo.** El validador tarda unos minutos y no escribe nada mientras ejecuta `cfn-lint` sobre 28 plantillas y `sam validate --lint` sobre 7. Kiro creyó que se había colgado y lo lanzó tres veces mientras la primera seguía corriendo: quedaron seis procesos de Python, la terminal dejó de responder y la sesión costó 2.75 créditos, unas cinco veces lo que costaron las otras cuatro (entre 0.36 y 0.6).
+- **Corrección.** Un párrafo «Duración» en el Paso 2 de `skills/skill-05-validator/SKILL.md`: avisa de que la validación tarda unos minutos y pide ejecutarla una sola vez, sin relanzarla mientras corre. No cambia el código ni la versión (sigue en 1.1.0) y la salida del script es la misma.
+- **Prueba.** `skills/skill-05-validator/scripts/tests/test_s05_skill_md_run_once.py`: falla con el `SKILL.md` anterior (2 de 3 casos) y pasa con el corregido.
+- **Sin reverificar.** La mejora no se repitió en una sesión de Kiro.
+- **Sin cambio.** Cuatro imprecisiones del resumen de Kiro (`PUT` en lugar de POST firmado, `FAIL_OPEN` y `FAIL_CLOSED` en lugar de `open` y `closed`, la carga de datos «en la base Aurora» sin `--confirm-target`, y nombres de brechas parafraseados) no vienen de los archivos del Skill; se describen en la transcripción de la sesión.
