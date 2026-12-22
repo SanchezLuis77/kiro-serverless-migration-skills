@@ -101,14 +101,14 @@ Precondiciones: las 1 a 3 de arriba (Python con `requirements-dev.txt`, PowerShe
 ```powershell
 docker ps
 python -m pytest experiment/scripts/tests -q -rs
-python experiment/scripts/measure_functional_coverage.py --treatment baseline --t3-output <salida de T3>
-python experiment/scripts/measure_functional_coverage.py --treatment t3 --handlers-root <handlers de T3> --t3-output <salida de T3> --provenance experiment/treatment-3/provenance.json
+python experiment/scripts/measure_functional_coverage.py --treatment baseline --t3-output experiment/treatment-3/output
+python experiment/scripts/measure_functional_coverage.py --treatment t3 --handlers-root monolith/serverless_taller --t3-output experiment/treatment-3/output --provenance experiment/treatment-3/provenance.json
 python experiment/scripts/functional_figures.py
 python -m pytest experiment/scripts/tests/test_met1_rule_frozen.py -q
 ```
 
-- `<salida de T3>` es la carpeta de la salida de T3 que contiene la carpeta `alembic/` del Skill 02 (`alembic.ini`, `env.py` y `versions/0001_initial.py`). Debe haber exactamente una; el Medidor la copia sin editarla y aplica `upgrade head` en cada base con esquema. El Baseline usa la misma revisión en su Entorno_Común (control).
-- `<handlers de T3>` es la carpeta de T3 que contiene `functions/` y `shared/`. El Baseline se mide por defecto sobre `monolith/serverless_taller/`.
+- `--t3-output` es la carpeta de la salida de T3 (`experiment/treatment-3/output`), que contiene la carpeta `alembic/` del Skill 02 (`alembic.ini`, `env.py` y `versions/0001_initial.py`). Debe haber exactamente una; el Medidor la copia sin editarla y aplica `upgrade head` en cada base con esquema. El Baseline usa la misma revisión en su Entorno_Común (control).
+- `--handlers-root` es la carpeta con `functions/` y `shared/` de cada tratamiento. La sesión de T3 no produjo ningún handler (lo declara el informe de Kiro y lo confirma `provenance.json`), así que T3 se mide con los handlers del Baseline (`monolith/serverless_taller/`), los mismos que el propio Baseline: los dos tratamientos se diferencian solo por el esquema y los datos de cada Entorno.
 - Cada tratamiento se mide en dos Entornos (`entregado` y `comun`) y dos Variantes (`as_delivered` y `with_declared_corrections`): cuatro ejecuciones en `experiment/results/functional-coverage-<tratamiento>.json`. `functional_figures.py` escribe `functional-coverage-summary.json` con las ocho cifras y no hace mediciones nuevas. Cada tratamiento tarda unos dos minutos; la primera vez, más, por la descarga de la imagen.
 - Los casos (`experiment/functional-cases/cases.json`), los datos de partida (`functional-seed.json`) y el resultado esperado (`expected.json`) están versionados. `expected.json` sale de ejecutar el Monolito_Referencia con `python experiment/scripts/derive_expected_cases.py`; la prueba `test_functional_cases.py` comprueba que volver a derivarlo da el mismo archivo.
 - Si el motor de Docker no responde, el Medidor escribe `no medido` en las cuatro ejecuciones, con el motivo, y no estima nada. Inicia Docker Desktop y repite.
@@ -116,7 +116,18 @@ python -m pytest experiment/scripts/tests/test_met1_rule_frozen.py -q
 
 ### MET-2: esfuerzo residual
 
-_Vacío: lo completa la tarea 23.3 (comandos de la medición de MET-2 sobre T3)._
+Precondiciones: las 1 y 2 de arriba. MET-2 no usa AWS. Las pruebas verificadoras marcadas `postgres` necesitan Docker Desktop iniciado (precondición 3); con el motor apagado se omiten y el Medidor no confirma las brechas `cerrada` que dependen de ellas.
+
+```powershell
+$tests = (python -c "import json; d=json.load(open('experiment/treatment-3/output/validation/gap-coverage.json', encoding='utf-8')); print(' '.join(sorted({t for g in d['gaps'] for t in g['verifying_tests']})))") -split ' '
+python -m pytest $tests -q --junitxml=experiment/results/t3-verifying-tests.xml
+python experiment/scripts/measure_residual_effort.py
+python -m pytest experiment/scripts/tests/test_measure_residual_effort.py experiment/scripts/tests/test_rubric_frozen.py -q
+```
+
+- `experiment/treatment-3/output/validation/gap-coverage.json` es la salida del Skill 05 en la sesión de T3. `build_provenance.py` comprueba que coincide con la que produce el Skill 05 sobre el mismo manifiesto (`experiment/treatment-3/provenance.json`). Para regenerarla sin tocar la salida archivada, ejecuta el Skill 05 sobre una copia: `python skills/skill-05-validator/scripts/validate_infrastructure.py --manifest <copia>/migration-manifest.json --generate all`.
+- El Medidor confirma `cerrada` solo si todas las pruebas verificadoras de la brecha pasaron (ninguna con fallo, error u omisión) y el artefacto no es código reutilizado del Baseline; si no, la baja a `parcial` y cita la prueba. Escribe `experiment/results/residual-effort.json` con la Cifra_Principal, las dos Cotas, la reducción de cada una y el hash y el commit de la Rúbrica (`experiment/rubric.json`, fijada en el commit B, sin cambios desde entonces).
+- El umbral (reducción de al menos 60 %, es decir, 14,7 días-persona o menos) se evalúa solo sobre la Cifra_Principal. Si solo la Cota optimista lo alcanza, el resultado lo declara y no lo marca cumplido. No se edita la Rúbrica ni los estados para mejorar la cifra.
 
 ### MET-3: desplegabilidad con `sam deploy`
 

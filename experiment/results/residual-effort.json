@@ -1,0 +1,233 @@
+{
+  "run": {
+    "commit": "f0bffffa4e8c8a36db2ffe4b68243e9af0e5e6d8",
+    "date": "2026-12-22",
+    "python": "3.11.9",
+    "tools": {
+      "cfn-lint": "1.61.0",
+      "sam": null,
+      "aws": "2.43.7",
+      "docker": {
+        "client": "29.1.3",
+        "engine": "29.1.3"
+      }
+    },
+    "postgres_image": "postgres:15.4"
+  },
+  "metric": "MET-2",
+  "status": "medido",
+  "rubric": {
+    "version": "1.0.0",
+    "commit": "9112ca4daa21c68846e78ffdf7d1dfa69c6a84b9",
+    "sha256": "20d708bd8c4f594729272784f0518f7d7d5695b5255c76f44a4f2c1d32437fa1"
+  },
+  "baseline": {
+    "effort_person_days": 36.75,
+    "difference_with_proposal_range": "36,75 frente a 37 a 40",
+    "gaps": [
+      {
+        "id": "GAP-01",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-02",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-03",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-04",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-05",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-06",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-07",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-08",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-09",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-10",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-11",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-12",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-13",
+        "status": "sin_automatizar"
+      },
+      {
+        "id": "GAP-14",
+        "status": "sin_automatizar"
+      }
+    ]
+  },
+  "t3": {
+    "gaps": [
+      {
+        "id": "GAP-01",
+        "status": "parcial",
+        "effective_status": "parcial",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-03-strangler/scripts/tests/test_s03_phases.py"
+        ]
+      },
+      {
+        "id": "GAP-02",
+        "status": "parcial",
+        "effective_status": "parcial",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-04-uploads/scripts/tests/test_s04_templates.py",
+          "skills/skill-04-uploads/scripts/tests/test_s04_presigned_handler.py",
+          "skills/skill-04-uploads/scripts/tests/test_s04_strategy_evaluation.py"
+        ]
+      },
+      {
+        "id": "GAP-03",
+        "status": "parcial",
+        "effective_status": "parcial",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-03-strangler/scripts/tests/test_s03_authorizer_handler.py",
+          "skills/skill-03-strangler/scripts/tests/test_s03_templates.py"
+        ]
+      },
+      {
+        "id": "GAP-04",
+        "status": "parcial",
+        "effective_status": "parcial",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-02-persistence/scripts/tests/test_s02_models.py",
+          "skills/skill-02-persistence/scripts/tests/test_s02_postgres.py"
+        ]
+      },
+      {
+        "id": "GAP-05",
+        "status": "cerrada",
+        "effective_status": "cerrada",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-02-persistence/scripts/tests/test_s02_alembic.py",
+          "skills/skill-02-persistence/scripts/tests/test_s02_postgres.py"
+        ]
+      },
+      {
+        "id": "GAP-06",
+        "status": "parcial",
+        "effective_status": "parcial",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-02-persistence/scripts/tests/test_s02_templates.py"
+        ]
+      },
+      {
+        "id": "GAP-07",
+        "status": "parcial",
+        "effective_status": "parcial",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-02-persistence/scripts/tests/test_s02_templates.py"
+        ]
+      },
+      {
+        "id": "GAP-08",
+        "status": "parcial",
+        "effective_status": "parcial",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-03-strangler/scripts/tests/test_s03_templates.py",
+          "skills/skill-04-uploads/scripts/tests/test_s04_templates.py"
+        ]
+      },
+      {
+        "id": "GAP-09",
+        "status": "cerrada",
+        "effective_status": "cerrada",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-05-validator/scripts/tests/test_s05_observability.py"
+        ]
+      },
+      {
+        "id": "GAP-10",
+        "status": "cerrada",
+        "effective_status": "cerrada",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-05-validator/scripts/tests/test_s05_operations.py"
+        ]
+      },
+      {
+        "id": "GAP-11",
+        "status": "cerrada",
+        "effective_status": "cerrada",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-05-validator/scripts/tests/test_s05_operations.py"
+        ]
+      },
+      {
+        "id": "GAP-12",
+        "status": "parcial",
+        "effective_status": "parcial",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-02-persistence/scripts/tests/test_s02_templates.py"
+        ]
+      },
+      {
+        "id": "GAP-13",
+        "status": "cerrada",
+        "effective_status": "cerrada",
+        "downgrade_reason": null,
+        "verifying_tests": [
+          "skills/skill-05-validator/scripts/tests/test_s05_operations.py"
+        ]
+      },
+      {
+        "id": "GAP-14",
+        "status": "sin_automatizar",
+        "effective_status": "sin_automatizar",
+        "downgrade_reason": null,
+        "verifying_tests": []
+      }
+    ],
+    "principal": 12.125,
+    "conservative": 21.25,
+    "optimistic": 3.0,
+    "reduction_percent": {
+      "principal": 67.0,
+      "conservative": 42.2,
+      "optimistic": 91.8
+    },
+    "threshold_max_person_days": 14.7,
+    "threshold_met_on_principal": true,
+    "only_optimistic_reaches_threshold": false,
+    "declaration": "El umbral de MET-2 se cumple sobre la Cifra_Principal."
+  },
+  "threshold_reduction_percent": 60
+}
