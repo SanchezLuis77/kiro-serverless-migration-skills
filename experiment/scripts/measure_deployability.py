@@ -14,6 +14,7 @@ fallido cuenta como no desplegado; una falla externa (cuota, permisos, colision 
 publica la tasa que la excluye. Las funciones puras del conteo y del costo no llaman a nada externo.
 """
 import argparse
+import contextlib
 import datetime
 import hashlib
 import json
@@ -49,6 +50,7 @@ EXTERNAL_PATTERNS = ("limitexceeded", "limit exceeded", "quota", "accessdenied",
 SAM_INSTALL_HELP = ("Instala SAM CLI con el instalador oficial de AWS para Windows (ver `experiment/REPRODUCIR.md`, "
                     "precondicion 4) y comprueba `sam --version`.")
 FAKE_CODE_URI = "s3://codigo-de-prueba/paquete.zip"
+DEFAULT_REGION = "us-east-1"  # region con la que se transforma si no se indica otra: el simulacro no depende de ~/.aws
 
 
 class Stop(Exception):
@@ -78,8 +80,25 @@ def load_template(path: Path) -> Dict[str, Any]:
     return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=Loader)
 
 
-def transformed_resources(template: Mapping[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """Recursos logicos tal como los ve CloudFormation tras la transformacion SAM (sin llamar a AWS)."""
+@contextlib.contextmanager
+def _aws_region(region: str):
+    """Fija `AWS_DEFAULT_REGION` mientras dura el bloque y despues deja el entorno como estaba (o sin la variable si no existia).
+
+    `samtranslator` pide a boto3 la region (para el `AWS::Region` y la particion de los ARN) y falla con `NoRegionFound` si ni el
+    entorno ni `~/.aws/config` la tienen. Se fija siempre, tambien si ya hay otra, para que el resultado no cambie de una maquina a otra."""
+    previous = os.environ.get("AWS_DEFAULT_REGION")
+    os.environ["AWS_DEFAULT_REGION"] = region
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop("AWS_DEFAULT_REGION", None)
+        else:
+            os.environ["AWS_DEFAULT_REGION"] = previous
+
+
+def transformed_resources(template: Mapping[str, Any], region: str = DEFAULT_REGION) -> Dict[str, Dict[str, Any]]:
+    """Recursos logicos tal como los ve CloudFormation tras la transformacion SAM (sin llamar a AWS y sin leer la configuracion local de AWS)."""
     transform = template.get("Transform")
     if not transform or "AWS::Serverless-2016-10-31" not in (transform if isinstance(transform, list) else [transform]):
         return json.loads(json.dumps(template.get("Resources", {})))
@@ -101,7 +120,8 @@ def transformed_resources(template: Mapping[str, Any]) -> Dict[str, Dict[str, An
             properties["CodeUri"] = FAKE_CODE_URI
         if resource.get("Type") == "AWS::Serverless::LayerVersion" and isinstance(properties.get("ContentUri"), str):
             properties["ContentUri"] = FAKE_CODE_URI
-    return sam_transform(document, {}, ManagedPolicyLoader(OfflineIam()))["Resources"]
+    with _aws_region(region):
+        return sam_transform(document, {}, ManagedPolicyLoader(OfflineIam()))["Resources"]
 
 
 # --- Autorizacion --------------------------------------------------------------------------------
@@ -306,7 +326,7 @@ def lint_errors(path: Path, region: str = "us-east-1") -> List[str]:
     return [f"{m.rule.id} linea {m.linenumber}: {m.message}" for m in matches if str(m.rule.id).startswith("E")]
 
 
-def simulacro(plan: Mapping[str, Any], rates: Mapping[str, Any], repo: Path = REPO) -> Dict[str, Any]:
+def simulacro(plan: Mapping[str, Any], rates: Mapping[str, Any], repo: Path = REPO, region: str = DEFAULT_REGION) -> Dict[str, Any]:
     """Simulacro previo: valida el plan, las plantillas y el costo sin invocar ninguna CLI (R22.6)."""
     problems: List[str] = []
     resources_by_stack: Dict[str, Dict[str, Dict[str, Any]]] = {}
@@ -331,7 +351,7 @@ def simulacro(plan: Mapping[str, Any], rates: Mapping[str, Any], repo: Path = RE
             if item["origin"] == "stack_output" and item["stack"] not in names[:position]:
                 problems.append(f"{stack['name']}.{key}: depende de {item['stack']}, que no va antes")
         try:
-            resources_by_stack[stack["name"]] = transformed_resources(templates[stack["name"]])
+            resources_by_stack[stack["name"]] = transformed_resources(templates[stack["name"]], region)
         except Exception as error:  # una plantilla que no se transforma tampoco se despliega
             problems.append(f"{stack['name']}: la transformacion SAM falla: {str(error)[:160]}")
     for module in plan.get("function_packages", {}).get("modules", []):
@@ -503,7 +523,7 @@ def measure(*, treatment: str = "t3", repo: Path = REPO, plan_path: Path = PLAN_
                                      f"({authorization.account} y {authorization.region}); no se crea ningun recurso")
     # D. simulacro (sin AWS)
     plan_for_run = dict(plan, stacks=stacks)
-    simulation = simulacro(plan_for_run, rates, repo)
+    simulation = simulacro(plan_for_run, rates, repo, region=authorization.region)
     if not simulation["ok"]:
         return _not_measured(result, "el simulacro fallo: " + "; ".join(simulation["problems"][:3]), simulacro_problems=simulation["problems"])
     # E. costo
@@ -575,16 +595,18 @@ def baseline_block_from_packaging(packaging: Optional[Mapping[str, Any]]) -> Dic
                                                                   "o todavia no se despliega (`--treatment baseline --deploy`)"}
 
 
-def _stacks_estimate(plan: Mapping[str, Any], rates: Mapping[str, Any], stacks: List[Mapping[str, Any]]) -> Dict[str, Any]:
-    return simulacro(dict(plan, stacks=list(stacks)), rates, REPO)
+def _stacks_estimate(plan: Mapping[str, Any], rates: Mapping[str, Any], stacks: List[Mapping[str, Any]],
+                     region: str = DEFAULT_REGION) -> Dict[str, Any]:
+    return simulacro(dict(plan, stacks=list(stacks)), rates, REPO, region=region)
 
 
-def _t3_total(plan: Mapping[str, Any], rates: Mapping[str, Any], existing: Optional[Mapping[str, Any]]) -> float:
+def _t3_total(plan: Mapping[str, Any], rates: Mapping[str, Any], existing: Optional[Mapping[str, Any]],
+              region: str = DEFAULT_REGION) -> float:
     """Estimacion de T3 que ya ocupa el tope compartido: la registrada en la medicion o, si no hay, la del simulacro."""
     recorded = ((existing or {}).get("cost_estimate_usd") or {}).get("total")
     if recorded is not None:
         return float(recorded)
-    return float(_stacks_estimate(plan, rates, plan["stacks"])["estimate"]["total"])
+    return float(_stacks_estimate(plan, rates, plan["stacks"], region)["estimate"]["total"])
 
 
 def dry_run(args: argparse.Namespace, out: Callable[[str], None] = print) -> int:
@@ -592,6 +614,7 @@ def dry_run(args: argparse.Namespace, out: Callable[[str], None] = print) -> int
     plan = json.loads(PLAN_FILE.read_text(encoding="utf-8"))
     rates = json.loads(RATES_FILE.read_text(encoding="utf-8"))
     authorization = read_authorization(AUTHORIZATION_FILE)
+    region = authorization.region if authorization.valid and authorization.region else DEFAULT_REGION
     out("Simulacro sin llamadas a AWS (no es la medicion).")
     out("Autorizacion de despliegue: " + (f"vigente hasta {authorization.valid_until} (cuenta {authorization.account}, region {authorization.region})"
                                           if authorization.valid else f"NO vigente: {authorization.reason}"))
@@ -605,10 +628,10 @@ def dry_run(args: argparse.Namespace, out: Callable[[str], None] = print) -> int
             out("No hay plantilla del Baseline que desplegar; el total es solo el de T3.")
             return 0
         stacks = [stack]
-        previous = _t3_total(plan, rates, _read_json(RESULT_FILE))
+        previous = _t3_total(plan, rates, _read_json(RESULT_FILE), region)
     else:
         stacks = plan["stacks"]
-    simulation = _stacks_estimate(plan, rates, stacks)
+    simulation = _stacks_estimate(plan, rates, stacks, region)
     estimate = simulation["estimate"]
     out(format_cost_list(estimate))
     counts = simulation["logical_resources"]

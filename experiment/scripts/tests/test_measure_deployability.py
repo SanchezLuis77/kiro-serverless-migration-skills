@@ -873,6 +873,76 @@ def test_the_unit_of_counting_is_the_logical_resource_after_the_sam_transformati
     assert md.transformed_resources(net) == net["Resources"]  # sin Transform no se expande nada
 
 
+# La transformacion SAM no depende de la configuracion local de AWS (CI limpio: sin region en el entorno ni en ~/.aws)
+def clean_aws_environment(monkeypatch, base: Path) -> None:
+    for name in ("AWS_DEFAULT_REGION", "AWS_REGION", "AWS_PROFILE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(base / "no-existe-config"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(base / "no-existe-cred"))
+
+
+def load_app(base: Path) -> Dict[str, Any]:
+    put(base / "app.yaml", APP_TEMPLATE)
+    return md.load_template(base / "app.yaml")
+
+
+def test_the_sam_transformation_needs_no_aws_region_in_the_environment_or_in_the_aws_config(tmp_path, monkeypatch):
+    import boto3
+
+    app = load_app(tmp_path)
+    clean_aws_environment(monkeypatch, tmp_path)
+    assert boto3.session.Session().region_name is None  # control: es el entorno de un CI limpio, samtranslator solo no transformaria
+    after = md.transformed_resources(app)
+    assert set(after) == {"Handler", "HandlerRole"}
+    assert {r["Type"] for r in after.values()} == {"AWS::Lambda::Function", "AWS::IAM::Role"}
+
+
+@pytest.mark.parametrize("previous", [None, "eu-west-1"])
+def test_the_transformation_leaves_the_environment_as_it_found_it(tmp_path, monkeypatch, previous):
+    app = load_app(tmp_path)
+    clean_aws_environment(monkeypatch, tmp_path)
+    if previous:
+        monkeypatch.setenv("AWS_DEFAULT_REGION", previous)
+    before = dict(os.environ)
+    md.transformed_resources(app)
+    assert dict(os.environ) == before and os.environ.get("AWS_DEFAULT_REGION") == previous
+
+
+def test_the_environment_is_restored_even_when_the_sam_transformation_fails(tmp_path, monkeypatch):
+    broken = load_app(tmp_path)
+    broken["Resources"]["Handler"]["Properties"].pop("InlineCode")  # una funcion SAM sin codigo no se transforma
+    clean_aws_environment(monkeypatch, tmp_path)
+    before = dict(os.environ)
+    with pytest.raises(Exception) as caught:
+        md.transformed_resources(broken)
+    assert "Region" not in str(caught.value), caught.value  # falla por la plantilla, no por la region
+    assert dict(os.environ) == before and "AWS_DEFAULT_REGION" not in os.environ
+
+
+def test_the_transformation_uses_the_requested_region_and_not_the_one_already_set(tmp_path, monkeypatch):
+    import samtranslator.translator.transform as sam_module
+
+    app = load_app(tmp_path)
+    clean_aws_environment(monkeypatch, tmp_path)
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-west-1")  # otra region ya fijada no manda: el resultado no depende de la maquina
+    seen: List[Optional[str]] = []
+    real_transform = sam_module.transform
+
+    def spy_transform(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+        seen.append(os.environ.get("AWS_DEFAULT_REGION"))  # la region que ve samtranslator (boto3) dentro de la llamada
+        return real_transform(*args, **kwargs)
+
+    monkeypatch.setattr(sam_module, "transform", spy_transform)
+    east = md.transformed_resources(app, region="us-east-1")
+    west = md.transformed_resources(app, region="us-west-2")
+    default = md.transformed_resources(app)
+    assert md.DEFAULT_REGION == "us-east-1"
+    assert seen == ["us-east-1", "us-west-2", md.DEFAULT_REGION]
+    assert set(east) == set(west) == set(default) == {"Handler", "HandlerRole"}
+    assert {k: v["Type"] for k, v in east.items()} == {k: v["Type"] for k, v in west.items()}
+    assert os.environ["AWS_DEFAULT_REGION"] == "eu-west-1"
+
+
 def test_the_final_state_and_the_instant_of_each_resource_come_from_its_latest_event():
     events = [event("A", "CREATE_COMPLETE", 12), event("A", "CREATE_IN_PROGRESS", 11), event("B", "CREATE_FAILED", 13, "motivo")]
     found = outcome_map({k: LOGICAL[k] for k in "ABC"}, events)
