@@ -1,0 +1,132 @@
+{
+  "metric": "MET-3",
+  "kind": "simulacro (no es la medicion)",
+  "treatment": "t3",
+  "date": "2026-12-23",
+  "run": {
+    "commit": "85790c60a21b80f0ca1a8b5a1731cbfec26d599f",
+    "date": "2026-12-23",
+    "python": "3.11.9",
+    "tools": {
+      "cfn-lint": null,
+      "sam": null,
+      "aws": null,
+      "docker": {
+        "client": null,
+        "engine": null
+      }
+    },
+    "postgres_image": "postgres:15.4"
+  },
+  "logical_resources": {
+    "kiro-migration-vpc": 20,
+    "kiro-migration-rds": 8,
+    "kiro-migration-ssm": 4,
+    "kiro-migration-authorizer": 4,
+    "kiro-migration-s3": 2,
+    "kiro-migration-api": 78,
+    "kiro-migration-presigned-lambda": 7,
+    "kiro-migration-observability": 46
+  },
+  "cost_estimate_usd": {
+    "per_hour": 0.4671,
+    "session_hours": 6,
+    "total": 2.8,
+    "shared_cap_total": 2.8,
+    "cap": 10.0,
+    "items": [
+      {
+        "id": "cloudwatch_alarm",
+        "resource_type": "AWS::CloudWatch::Alarm",
+        "quantity": 25,
+        "unit": "mes",
+        "usd_per_hour": 0.003425,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-17T17:17:58Z"
+      },
+      {
+        "id": "cloudwatch_dashboard",
+        "resource_type": "AWS::CloudWatch::Dashboard",
+        "quantity": 6,
+        "unit": "mes",
+        "usd_per_hour": 0.024658,
+        "rate_status": "no verificada",
+        "source": "https://aws.amazon.com/cloudwatch/pricing/",
+        "consulted": "2026-12-22",
+        "price_list_published": null
+      },
+      {
+        "id": "public_ipv4",
+        "resource_type": "AWS::EC2::EIP",
+        "quantity": 1,
+        "unit": "hora",
+        "usd_per_hour": 0.005,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-14T17:14:13Z"
+      },
+      {
+        "id": "nat_gateway",
+        "resource_type": "AWS::EC2::NatGateway",
+        "quantity": 1,
+        "unit": "hora",
+        "usd_per_hour": 0.045,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-22T00:01:54Z"
+      },
+      {
+        "id": "network_load_balancer",
+        "resource_type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+        "quantity": 1,
+        "unit": "hora",
+        "usd_per_hour": 0.0285,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSELB/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-10T17:54:11Z"
+      },
+      {
+        "id": "aurora_serverless_v2_postgresql",
+        "resource_type": "AWS::RDS::DBInstance",
+        "quantity": 2.0,
+        "unit": "ACU-hora",
+        "usd_per_hour": 0.24,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-18T17:57:24Z"
+      },
+      {
+        "id": "rds_proxy_serverless_v2",
+        "resource_type": "AWS::RDS::DBProxy",
+        "quantity": 1,
+        "unit": "ACU-hora",
+        "usd_per_hour": 0.12,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-18T17:57:24Z"
+      },
+      {
+        "id": "secrets_manager_secret",
+        "resource_type": "AWS::SecretsManager::Secret",
+        "quantity": 1,
+        "unit": "mes",
+        "usd_per_hour": 0.000548,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSSecretsManager/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-10T17:54:28Z"
+      }
+    ],
+    "unverified": [
+      "rds_proxy_serverless_v2: El minimo de 8 ACU no aparece en la pagina oficial de precios ni en la lista de precios; solo en fuentes de terceros. Si el minimo es menor, el costo real es menor que el estimado.",
+      "cloudwatch_dashboard: El valor de 3 USD por dashboard y mes no se pudo confirmar el 2026-12-22 en una fuente oficial consultable; se incluye como cota conservadora sin descontar el uso gratuito."
+    ]
+  }
+}

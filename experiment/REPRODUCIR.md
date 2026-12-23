@@ -131,4 +131,111 @@ python -m pytest experiment/scripts/tests/test_measure_residual_effort.py experi
 
 ### MET-3: desplegabilidad con `sam deploy`
 
-_Vacío: lo completa la tarea 25.7 (comandos de `measure_deployability.py`, cuenta, permisos IAM, región, costo y limpieza)._
+Precondiciones: las 1 a 5 de arriba (Python y dependencias, PowerShell 5, Docker Desktop, SAM CLI y AWS CLI v2). `requirements-dev.txt` incluye `cfn-lint` y `aws-sam-translator`: el Medidor cuenta offline, sin llamar a AWS, los recursos lógicos que ve CloudFormation tras la transformación SAM, y esa cuenta es el denominador de la tasa.
+
+#### Comandos
+
+Todos se ejecutan desde la raíz del repositorio, con el entorno virtual activo y con las variables `PYTHONIOENCODING` y `PYTHONUTF8` borradas (precondición 2).
+
+```powershell
+# 1. Simulacro de T3: no llama a AWS ni escribe la medición. Imprime los recursos con costo y la estimación.
+python experiment/scripts/measure_deployability.py --dry-run
+python experiment/scripts/measure_deployability.py --dry-run --output experiment/results/deployability-dryrun.json   # anota la estimación (no es la medición)
+
+# 2. Simulacro del intento sobre el Baseline (si no hay plantilla empaquetada, imprime `no aplicable` y su motivo).
+python experiment/scripts/measure_deployability.py --treatment baseline --dry-run
+
+# 3. Simulacro de la plantilla maestra de T3 (no crea nada en AWS).
+powershell -NoProfile -ExecutionPolicy Bypass -File experiment/treatment-3/redeploy_all.ps1 -DryRun
+
+# 4. Medición de T3: crea recursos con costo en AWS. Solo con la orden explícita de Luis.
+python experiment/scripts/measure_deployability.py --deploy
+python experiment/scripts/measure_deployability.py --deploy --confirm-over-cap   # solo si la estimación supera 10 USD y Luis lo confirma
+
+# 5. Intento sobre el Baseline (solo si `package_baseline.py` produjo una plantilla; ver más abajo).
+python experiment/scripts/measure_deployability.py --treatment baseline --deploy
+```
+
+- `--deploy` hace una sola pasada en el orden de `experiment/treatment-3/deploy-plan.json` con `sam deploy` y sin editar ningún archivo generado. Si `experiment/results/deployability.json` ya tiene una medición de T3 (o del Baseline), el Medidor no la repite y termina con código 2: MET-3 es el primer intento. Para variar el secreto JWT de la sesión, define `MET3_JWT_SECRET` antes de ejecutar; si no existe, el Medidor genera uno y no lo registra.
+- El despliegue y el borrado ocurren el mismo día. No empieces después de media tarde ni un día antes de un feriado.
+- Sin autorización vigente, con SAM CLI ausente, con una plantilla que no pasa `sam validate --lint`, o con cuenta o región distintas de las autorizadas, el Medidor termina sin crear nada y MET-3 queda "no medido" con el motivo.
+
+#### Cuenta, región y autorización
+
+`experiment/DEPLOY_AUTHORIZATION.md` registra la cuenta, la región (`us-east-1`), la vigencia (hasta 2027-01-05, inclusive) y el tope de 10 USD, compartido entre T3 y el intento sobre el Baseline. Comprueba la identidad activa solo con lecturas y compara con ese archivo (sin copiar la salida al repositorio):
+
+```powershell
+aws sts get-caller-identity --query Account --output text
+aws configure get region
+```
+
+#### Permisos IAM
+
+El principal que ejecuta el Medidor necesita crear, describir y borrar lo que declaran las plantillas del plan (tipos de recurso que cuenta el simulacro) y lo que borra la limpieza:
+
+| Servicio | Para qué |
+|---|---|
+| CloudFormation | Crear, describir (stacks y eventos) y borrar stacks; listar stacks |
+| IAM | Crear y borrar roles y políticas de las funciones; `iam:PassRole` |
+| EC2 y VPC | VPC, subredes, tablas de rutas, Internet Gateway, NAT Gateway, IP elástica y grupos de seguridad |
+| RDS | Clúster y instancia Aurora Serverless v2, RDS Proxy, grupos de subredes, y borrar el snapshot final del clúster |
+| Secrets Manager y SSM | Crear y borrar el secreto y los parámetros |
+| Lambda | Crear, actualizar el código y borrar funciones y permisos |
+| API Gateway | APIs REST, recursos, métodos, etapas, autorizador y VPC Link |
+| Elastic Load Balancing v2 | Balanceador de red, grupo de destino y listener |
+| S3 | Crear, vaciar y borrar el bucket de código `kiro-lambda-code-*` y el bucket del plan |
+| CloudWatch, Logs, SNS y DynamoDB | Alarmas, tableros, grupos de registros y filtros de métricas, tema y suscripción, y la tabla que declaran las plantillas |
+
+Luis decide qué principal usar (por ejemplo, un usuario temporal con una política que cubra esa tabla). Las credenciales no se escriben en ningún archivo del repositorio.
+
+#### Estimación de costo
+
+`experiment/cost-rates.json` guarda cada tarifa con su fuente y la fecha de consulta. Las tarifas verificadas salen de la lista de precios oficial de AWS (`https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/<Servicio>/current/us-east-1/index.json`), consultada el 2026-12-22.
+
+| Recurso con costo | Tarifa | Estado |
+|---|---|---|
+| NAT Gateway | 0,045 USD por hora | verificada |
+| IPv4 público (IP elástica) | 0,005 USD por hora | verificada |
+| Aurora Serverless v2 (PostgreSQL), 2 ACU como máximo | 0,12 USD por ACU-hora | verificada |
+| RDS Proxy, 8 ACU supuestas | 0,015 USD por ACU-hora | verificada; el mínimo de 8 ACU no se pudo confirmar en una fuente oficial |
+| Balanceador de red, con 1 LCU | 0,0225 USD por hora más 0,006 USD por LCU-hora | verificada |
+| Secrets Manager | 0,40 USD por secreto y mes | verificada |
+| Alarmas de CloudWatch (25) | 0,10 USD por alarma y mes | verificada |
+| Tableros de CloudWatch (6) | 3,00 USD por tablero y mes | no verificada (cota conservadora) |
+
+El simulacro del 2026-12-23 sobre el plan real cuenta 169 recursos lógicos en 8 stacks y estima 0,4671 USD por hora, es decir, 2,80 USD para una sesión de 6 horas (tope: 10 USD). No se estiman los servicios que cobran por uso (solicitudes, transferencia, registros). Hasta 10 USD el Medidor despliega sin pedir una autorización nueva; por encima de 10 USD espera la confirmación (`--confirm-over-cap`). Para el Baseline, su estimación se suma a la de T3 bajo el mismo tope.
+
+#### Limpieza
+
+El Medidor ejecuta la limpieza el mismo día aunque falle el despliegue, y después verifica que no quedan stacks `kiro-migration*` ni buckets `kiro-lambda-code-*`:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File experiment/treatment-3/cleanup_infrastructure.ps1 -Force -Region us-east-1
+```
+
+El script vacía los buckets, borra los stacks en orden inverso, borra el bucket de código y el snapshot final del clúster Aurora (`kiro-migration*`) y verifica el resultado. Para comprobarlo a mano:
+
+```powershell
+aws cloudformation list-stacks --region us-east-1 --query "StackSummaries[?starts_with(StackName,'kiro-migration') && StackStatus!='DELETE_COMPLETE'].StackName"
+aws s3api list-buckets --query "Buckets[?starts_with(Name,'kiro-lambda-code-')].Name"
+aws rds describe-db-cluster-snapshots --region us-east-1 --snapshot-type manual --query "DBClusterSnapshots[?starts_with(DBClusterSnapshotIdentifier,'kiro-migration')].DBClusterSnapshotIdentifier"
+```
+
+Las tres consultas deben devolver listas vacías. Si no, ejecuta de nuevo la limpieza y revisa la consola de AWS antes de terminar el día.
+
+#### Intento sobre el Baseline
+
+El Baseline entrega un `serverless.yml` del Serverless Framework 3, no una plantilla SAM. Para medirlo con el mismo protocolo, `package_baseline.py` copia `monolith/serverless_taller/` a `experiment/results/baseline-work/` (fuera del control de versiones), comprueba por hash que el original no cambia y ejecuta `serverless package`, con un tope de 4 horas de trabajo.
+
+```powershell
+# CLI compatible con `frameworkVersion: '3'`, en una carpeta temporal y sin instalación global.
+# Otras versiones pueden exigir cuenta o licencia (la versión 4 exige iniciar sesión): en ese caso el resultado es `no aplicable`.
+npm install --prefix "$env:TEMP\serverless-v3" serverless@3 --no-audit --no-fund
+$env:PATH = "$env:TEMP\serverless-v3\node_modules\.bin;" + $env:PATH   # solo para este proceso
+python experiment/scripts/package_baseline.py                           # --time-box-hours 4 por defecto
+python experiment/scripts/measure_deployability.py --treatment baseline --dry-run
+```
+
+`experiment/results/baseline-packaging.json` registra el resultado: `empaquetado` (con la ruta de la plantilla), o `no aplicable` con el motivo exacto y la evidencia (comando, código de salida, salida y fecha). `no aplicable` significa que el intento no fue factible sin modificar el Baseline; el informe lo muestra con su motivo y nunca como 0 %, y no hay mejora relativa. El umbral de 80 % se evalúa solo sobre la tasa de T3.
+
+Resultado del intento del 2026-12-23: `serverless package` (Framework 3.40.0) falló con `Serverless plugin "serverless-python-requirements" not found`, porque el Baseline declara ese plugin en `serverless.yml` y no trae `package.json`. No se editó ningún archivo del Baseline: el hash del árbol es el mismo antes y después (`2c6077aaf063b95cc6a45e98d92e9e98d470fcfc868f7551bafa634079840d19`) y el resultado quedó como `no aplicable`. El mismo `serverless.yml` declara cuatro variables `${ssm:/taller/${stage}/...}` (`database_url`, `jwt_secret`, `redis_url` y `ses_sender`); se observan en el archivo, pero el empaquetado no llegó a resolverlas.
