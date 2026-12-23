@@ -10,6 +10,9 @@ PyYAML>=6
 
 # Validación real de las plantillas CloudFormation/SAM generadas.
 cfn-lint>=1.0
+# Medidor de MET-3 (tareas 25.x): calcula sin AWS los recursos lógicos que CloudFormation ve tras la
+# transformación SAM (cfn-lint 1.61 ya no transforma SAM). SOLO para las pruebas y el medidor.
+aws-sam-translator>=1.90
 
 # Las pruebas ejecutan el código Lambda generado. PyJWT se fija a la misma versión
 # que declara el requirements.txt del authorizer (Skill 03).

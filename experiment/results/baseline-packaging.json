@@ -1,0 +1,25 @@
+{
+  "status": "no aplicable",
+  "reason": "El empaquetado falló por causas ajenas a las plantillas: Serverless plugin \"serverless-python-requirements\" not found. Make sure it's installed and listed in the \"plugins\" section of your serverless config file. Run \"serverless plugin install -n serverless-python-requirements\" to install it.",
+  "attempt": {
+    "procedure": "serverless package sobre una copia de trabajo y sam deploy con el mismo protocolo que T3",
+    "time_box_hours": 4,
+    "elapsed_seconds": 3.9060000000172295,
+    "source_tree_sha256_before": "2c6077aaf063b95cc6a45e98d92e9e98d470fcfc868f7551bafa634079840d19",
+    "source_tree_sha256_after": "2c6077aaf063b95cc6a45e98d92e9e98d470fcfc868f7551bafa634079840d19",
+    "evidence": [
+      {
+        "command": "serverless --version",
+        "exit_code": 0,
+        "output_excerpt": "Framework Core: 3.40.0\nPlugin: 7.2.3\nSDK: 4.5.1",
+        "date": "2026-12-23"
+      },
+      {
+        "command": "serverless package",
+        "exit_code": 1,
+        "output_excerpt": "Error:\nServerless plugin \"serverless-python-requirements\" not found. Make sure it's installed and listed in the \"plugins\" section of your serverless config file. Run \"serverless plugin install -n serverless-python-requirements\" to install it.\nEnvironment: win32, node 24.13.0, framework 3.40.0, plugin 7.2.3, SDK 4.5.1\nDocs:        docs.serverless.com\nSupport:     forum.serverless.com\nBugs:        github.com/serverless/serverless/issues",
+        "date": "2026-12-23"
+      }
+    ]
+  }
+}

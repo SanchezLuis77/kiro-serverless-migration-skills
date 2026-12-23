@@ -57,3 +57,5 @@ logs/
 .hypothesis/
 # Espacio de trabajo de la sesion T3 (lo crea experiment/scripts/prepare_t3_workspace.py; la salida se archiva en experiment/treatment-3/output/)
 experiment/treatment-3/session-workspace/
+# Copia de trabajo del Baseline (la crea experiment/scripts/package_baseline.py; el resultado queda en experiment/results/baseline-packaging.json)
+experiment/results/baseline-work/

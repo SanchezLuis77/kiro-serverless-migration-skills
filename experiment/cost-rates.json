@@ -65,7 +65,8 @@
       "assumption": "Se estiman 8 ACU facturadas como cota superior.",
       "unverified": [
         "El minimo de 8 ACU no aparece en la pagina oficial de precios ni en la lista de precios; solo en fuentes de terceros. Si el minimo es menor, el costo real es menor que el estimado."
-      ]
+      ],
+      "assumed_units": 8
     },
     {
       "id": "network_load_balancer",
@@ -80,7 +81,8 @@
       "consulted": "2026-12-22",
       "status": "verificada",
       "official_page": "https://aws.amazon.com/elasticloadbalancing/pricing/",
-      "assumption": "Se suma 1 LCU-hora ($0.006) al cargo por hora del balanceador."
+      "assumption": "Se suma 1 LCU-hora ($0.006) al cargo por hora del balanceador.",
+      "extra_usd_per_hour": 0.006
     },
     {
       "id": "secrets_manager_secret",
