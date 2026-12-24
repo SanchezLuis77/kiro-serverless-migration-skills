@@ -1,0 +1,64 @@
+{
+    "Duration":  "00:38:47.2451665",
+    "Success":  true,
+    "EndTime":  {
+                    "value":  "\/Date(1798148912141)\/",
+                    "DisplayHint":  2,
+                    "DateTime":  "jueves, 24 de diciembre de 2026 4:48:32 p.�m."
+                },
+    "Stacks":  [
+                   {
+                       "Name":  "kiro-migration-baseline",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-observability",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-api",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-api-complete",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-presigned-lambda",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-api-gateway",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-authorizer",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-s3",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-ssm",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-dynamodb",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-rds",
+                       "Success":  true
+                   },
+                   {
+                       "Name":  "kiro-migration-vpc",
+                       "Success":  true
+                   }
+               ],
+    "StartTime":  {
+                      "value":  "\/Date(1798146584895)\/",
+                      "DisplayHint":  2,
+                      "DateTime":  "jueves, 24 de diciembre de 2026 4:09:44 p.�m."
+                  }
+}
