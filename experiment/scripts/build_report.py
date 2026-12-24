@@ -221,7 +221,8 @@ def baseline_met3_lines(met3: Mapping[str, Any]) -> List[str]:
     return lines + ["El umbral de 80 % se evalúa solo sobre la tasa de T3.", ""]
 
 
-def met3_section(met3: Optional[Dict], notes: Optional[str] = None) -> List[str]:
+def met3_section(met3: Optional[Dict], notes: Optional[str] = None, second: Optional[Dict] = None,
+                 second_notes: Optional[str] = None) -> List[str]:
     """Sección de MET-3. Las notas de la medición (`deployability-notas.md`) se añaden tal cual al final, solo si MET-3
     está `medido`."""
     lines = ["## MET-3: desplegabilidad con `sam deploy` (umbral de más de 80 %)", ""]
@@ -231,6 +232,9 @@ def met3_section(met3: Optional[Dict], notes: Optional[str] = None) -> List[str]
     if not is_measured(met3):
         return lines + [f"MET-3 no medido: {met3.get('reason', 'sin datos')}; el informe no declara el umbral.", "",
                         f"Falta: {MET3_MISSING}.", ""]
+    if second is not None:
+        lines += ["Hay dos mediciones de MET-3 sobre las mismas plantillas generadas por los Skills. Cada una se informa con sus "
+                  "notas y ninguna se descarta; el informe no elige entre ellas.", "", "### Primera medición", ""]
     rows = [["Tasa de T3 (principal)", rate_text(met3["rate"]), "`medido`"]]
     for key, label in (("rate_excluding_container_image_templates", "Sin las plantillas que exigen imagen de contenedor"),
                        ("rate_excluding_external_causes", "Sensibilidad: sin fallas externas")):
@@ -245,11 +249,29 @@ def met3_section(met3: Optional[Dict], notes: Optional[str] = None) -> List[str]
     lines += baseline_met3_lines(met3)
     if notes and notes.strip():
         lines += notes.rstrip("\n").split("\n") + [""]
+    if second is not None:
+        lines += ["### Segunda medición", ""]
+        if not is_measured(second):
+            return lines + [f"Segunda medición no medido: {second.get('reason', 'sin datos')}; el informe no declara el umbral.", ""]
+        rows2 = [["Tasa de T3 (principal)", rate_text(second["rate"]), "`medido`"]]
+        for key, label in (("rate_excluding_container_image_templates", "Sin las plantillas que exigen imagen de contenedor"),
+                           ("rate_excluding_external_causes", "Sensibilidad: sin fallas externas")):
+            if key in second:
+                rows2.append([label, rate_text(second[key]), "`medido`"])
+        lines += table(["Tasa", "Recursos desplegados", "Estado"], rows2)
+        threshold2 = second.get("threshold_percent", 80)
+        verdict2 = "cumple" if second["rate"]["percent"] > threshold2 else "no cumple"
+        lines += [f"MET-3 {verdict2} el umbral de más de {threshold2} % en la segunda medición (tasa de T3: {rate_text(second['rate'])}).", ""]
+        if second.get("external_failures"):
+            lines += ["Fallas externas registradas: " + "; ".join(str(f) for f in second["external_failures"]) + ".", ""]
+        if second_notes and second_notes.strip():
+            lines += second_notes.rstrip("\n").split("\n") + [""]
     return lines
 
 
 # --- Tabla Baseline frente a T3 ------------------------------------------------------------------
-def comparison_section(t3: Optional[Dict], baseline: Optional[Dict], met2: Optional[Dict], met3: Optional[Dict]) -> List[str]:
+def comparison_section(t3: Optional[Dict], baseline: Optional[Dict], met2: Optional[Dict], met3: Optional[Dict],
+                       met3_second: Optional[Dict] = None) -> List[str]:
     rows = []
     summary = met1_summary(t3, baseline)
     if summary is not None and summary["status"] == figures.MEASURED:
@@ -276,7 +298,10 @@ def comparison_section(t3: Optional[Dict], baseline: Optional[Dict], met2: Optio
             improvement = "no definida (tasa comparable 0)"
         else:
             improvement = "no se calcula"
-        rows.append(["MET-3 desplegabilidad", base_text, rate_text(met3["rate"]), "más de 80 %", improvement, "medido"])
+        t3_text = rate_text(met3["rate"])
+        if is_measured(met3_second):
+            t3_text = f"{t3_text} (medición 1); {rate_text(met3_second['rate'])} (medición 2)"
+        rows.append(["MET-3 desplegabilidad", base_text, t3_text, "más de 80 %", improvement, "medido"])
     else:
         rows.append(["MET-3 desplegabilidad", "no medido", "no medido", "más de 80 %", "no definida", "no medido"])
     return ["## Baseline frente a T3", ""] + table(
@@ -407,13 +432,17 @@ def versions_section(measurements: List[Any], session_record: Optional[str], not
 def build_report(results: Mapping[str, Any]) -> str:
     t3, baseline = results.get("met1_t3"), results.get("met1_baseline")
     met2, met3 = results.get("met2"), results.get("met3")
+    second = results.get("met3_second")
     measurements = [("MET-1 (T3)", t3), ("MET-1 (Baseline)", baseline), ("MET-2", met2), ("MET-3", met3)]
-    notes_included = is_measured(met3) and bool((results.get("met3_notes") or "").strip())
+    if second is not None:
+        measurements.append(("MET-3 (segunda medición)", second))
+    notes_included = is_measured(met3) and bool(((results.get("met3_notes") or "") + (results.get("met3_second_notes") or "")).strip())
     lines = ["# Informe de evaluación: Baseline frente a T3", "",
              "Cada valor lleva la etiqueta `medido` o `no medido` (y `no aplicable` solo para el Baseline de MET-3); "
              "ningún valor se estima. El informe no declara un umbral que la medición no respalda.", ""]
-    for part in (comparison_section(t3, baseline, met2, met3), met1_section(t3, baseline), met2_section(met2),
-                 met3_section(met3, results.get("met3_notes")), provenance_section(results.get("provenance")),
+    for part in (comparison_section(t3, baseline, met2, met3, second), met1_section(t3, baseline), met2_section(met2),
+                 met3_section(met3, results.get("met3_notes"), second, results.get("met3_second_notes")),
+                 provenance_section(results.get("provenance")),
                  limitations_section(), claude_section(), complementary_section(results.get("complementary")),
                  versions_section(measurements, results.get("session_record"), notes_included)):
         lines += part
@@ -427,6 +456,7 @@ def _load(path: Path) -> Optional[Dict[str, Any]]:
 def load_results(results_dir: Path = RESULTS_DIR, treatment_dir: Path = TREATMENT_DIR) -> Dict[str, Any]:
     record = Path(treatment_dir) / "SESSION_RECORD.md"
     notes = Path(results_dir) / "deployability-notas.md"
+    second_notes = Path(results_dir) / "deployability-pasada-2-notas.md"
     return {"met1_t3": _load(Path(results_dir) / "functional-coverage-t3.json"),
             "met1_baseline": _load(Path(results_dir) / "functional-coverage-baseline.json"),
             "met2": _load(Path(results_dir) / "residual-effort.json"),
@@ -434,7 +464,9 @@ def load_results(results_dir: Path = RESULTS_DIR, treatment_dir: Path = TREATMEN
             "provenance": _load(Path(treatment_dir) / "provenance.json"),
             "complementary": _load(Path(results_dir) / "complementary-metrics.json"),
             "session_record": record.read_text(encoding="utf-8") if record.is_file() else None,
-            "met3_notes": notes.read_text(encoding="utf-8") if notes.is_file() else None}
+            "met3_notes": notes.read_text(encoding="utf-8") if notes.is_file() else None,
+            "met3_second": _load(Path(results_dir) / "deployability-pasada-2.json"),
+            "met3_second_notes": second_notes.read_text(encoding="utf-8") if second_notes.is_file() else None}
 
 
 def main(argv: Optional[List[str]] = None) -> int:

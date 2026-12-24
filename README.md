@@ -57,9 +57,9 @@ Informe completo: [`experiment/EVALUATION_REPORT.md`](experiment/EVALUATION_REPO
 |---|---|---|---|
 | MET-1 cobertura funcional | más de 85 % (25 de 29 endpoints) | 23 de 29 (79,3 %) | no cumple |
 | MET-2 esfuerzo residual | reducción de al menos 60 % | 67,0 % (12,125 días-persona frente a 36,75 del Baseline) | cumple |
-| MET-3 desplegabilidad | más de 80 % | 45 de 169 recursos (26,6 %) | no cumple |
+| MET-3 desplegabilidad | más de 80 % | Medición 1: 45 de 169 recursos (26,6 %). Medición 2: 167 de 169 (98,8 %) | La medición 1 no cumple; la 2 cumple |
 
-El Baseline entregado cubre 0 de 29 endpoints en MET-1 y, medido en un entorno común con la misma infraestructura, 23 de 29 igual que T3. En MET-3 el Baseline no tiene tasa medida (`no aplicable`): el Serverless Framework 3.40.0 no encontró el plugin `serverless-python-requirements` y no se modificó el Baseline para que empaquetara. Ningún Skill genera handlers de negocio: T3 usó los del Baseline sin editarlos. Las cifras y los umbrales del anteproyecto no se cambiaron para ajustar los resultados.
+El Baseline entregado cubre 0 de 29 endpoints en MET-1 y, medido en un entorno común con la misma infraestructura, 23 de 29 igual que T3. En MET-3 el Baseline no tiene tasa medida (`no aplicable`): el Serverless Framework 3.40.0 no encontró el plugin `serverless-python-requirements` y no se modificó el Baseline para que empaquetara. Ningún Skill genera handlers de negocio: T3 usó los del Baseline sin editarlos. La medición 1 usó un plan de despliegue que no pasó `MonolithURL`, aunque la guía del Skill 03 lo pide; la medición 2 siguió la guía, sobre las mismas plantillas, y se hizo conociendo el resultado de la primera. El informe presenta las dos y no elige entre ellas. Las cifras y los umbrales del anteproyecto no se cambiaron para ajustar los resultados.
 
 Informe de la ejecución preliminar del tratamiento 3: [`experiment/treatment-3/EXECUTION_REPORT.md`](experiment/treatment-3/EXECUTION_REPORT.md).
 

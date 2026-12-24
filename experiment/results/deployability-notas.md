@@ -33,3 +33,5 @@ Rango según estas lecturas: de 44 a 46 de 169, es decir, de 26,0 % a 27,2 %. Ni
 **Intento interrumpido.** La primera pasada del mismo día se interrumpió por un defecto del Medidor y no produjo medición. Ver `experiment/results/met3-intento-interrumpido-2026-12-24/NOTA.md`. Los cinco primeros stacks se desplegaron dos veces.
 
 **Limpieza y costo.** Después de cada corrida se verificó con lecturas que no quedaban stacks `kiro-migration*`, buckets `kiro-lambda-code-*`, snapshots, clústeres RDS, NAT Gateways, IP elásticas, VPC Links, balanceadores, funciones Lambda, parámetros SSM ni secretos. Los registros están en `experiment/results/met3-limpieza-2026-12-24/`. Los recursos existieron como máximo unas 0,7 h en el intento interrumpido y unas 1,3 h en la pasada completa; con 0,4671 USD por hora, la cota es de 0,9 USD en total (estimación por tarifa, no facturación) frente al tope de 10 USD.
+
+**Segunda medición.** La falla de `kiro-migration-api` se debió a que el plan no siguió la guía en `MonolithURL`. Se corrigió el plan y se repitió la pasada completa el mismo día; ver «Segunda medición».

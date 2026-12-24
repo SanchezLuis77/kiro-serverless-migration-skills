@@ -421,3 +421,59 @@ def test_helpers_close_sentences_once_and_fence_code_longer_than_any_run_of_back
     assert br.fenced("a ``` b", "  ") == ["  ````text", "  a ``` b", "  ````"]
     assert br.kiro_version("## Versión de Kiro\n\n- Kiro IDE: 1.7.61\n") == "1.7.61"
     assert br.kiro_version("## Versión de Kiro\n\nPENDIENTE\n") == "no registrada" and br.kiro_version(None) == "no registrada"
+
+
+# --- Segunda medicion de MET-3 (tarea posterior a 28.1) -------------------------------------------------------------------
+SECOND_NOTES = "#### Notas de la segunda medici\u00f3n\n\nEsta corrida sigui\u00f3 la gu\u00eda.\n\n| Stack | Estado |\n|---|---|\n| `kiro-migration-api` | `CREATE_COMPLETE` |"
+
+
+def second_met3(deployed=10, total=10, **overrides):
+    block = dict(met3(), run=dict(RUN, commit="c" * 40, date="2026-12-24"), rate=rate(deployed, total))
+    block.update(overrides)
+    return block
+
+
+def test_with_a_second_measurement_both_are_reported_and_none_is_dropped():
+    text = report(met3=met3(t3=2), met3_second=second_met3(10), met3_notes=NOTES, met3_second_notes=SECOND_NOTES)
+    section = text.split("## MET-3")[1].split("\n## ")[0]
+    assert "Hay dos mediciones de MET-3" in section and "el informe no elige entre ellas" in section
+    assert section.index("### Primera medición") < section.index("### Baseline de MET-3") < section.index(NOTES) \
+        < section.index("### Segunda medición") < section.index(SECOND_NOTES)
+    assert "MET-3 no cumple el umbral de más de 80 % (tasa de T3: 2 de 10" in section
+    assert "MET-3 cumple el umbral de más de 80 % en la segunda medición (tasa de T3: 10 de 10" in section
+    assert section.rstrip().endswith(SECOND_NOTES) and "\r" not in text
+
+
+def test_the_comparison_table_shows_both_t3_figures_labelled_by_measurement():
+    text = report(met3=met3(t3=2), met3_second=second_met3(10))
+    row = next(line for line in text.splitlines() if line.startswith("| MET-3 desplegabilidad"))
+    assert "2 de 10" in row and "(medición 1)" in row and "10 de 10" in row and "(medición 2)" in row
+    assert "(medición" not in next(line for line in report().splitlines() if line.startswith("| MET-3 desplegabilidad"))
+
+
+def test_without_a_second_measurement_the_report_is_the_same_as_before():
+    assert report(met3_second=None) == report() == report(met3_second=None, met3_second_notes=SECOND_NOTES)
+    assert "Segunda medición" not in report() and "Primera medición" not in report()
+
+
+def test_a_second_measurement_that_was_not_measured_declares_it_and_no_threshold():
+    text = report(met3_second=not_measured("MET-3"))
+    section = text.split("### Segunda medición")[1].split("\n## ")[0]
+    assert "Segunda medición no medido: sin datos" in section and "en la segunda medición" not in section
+    assert "cumple el umbral" not in section
+
+
+def test_the_versions_list_the_second_measurement_with_its_own_commit():
+    text = report(met3_second=second_met3(10)).split("## Versiones")[1]
+    assert "### Medición de MET-3 (segunda medición)" in text and "c" * 40 in text.split("### Medición de MET-3 (segunda medición)")[1]
+
+
+def test_load_results_reads_the_second_measurement_and_its_notes_or_returns_none(tmp_path):
+    (tmp_path / "deployability-pasada-2.json").write_text(json.dumps(second_met3(10)), encoding="utf-8")
+    (tmp_path / "deployability-pasada-2-notas.md").write_bytes(SECOND_NOTES.encode("utf-8"))
+    loaded = br.load_results(tmp_path, tmp_path / "t3")
+    assert loaded["met3_second"]["rate"]["deployed"] == 10 and loaded["met3_second_notes"] == SECOND_NOTES
+    empty = tmp_path / "vacio"
+    empty.mkdir()
+    again = br.load_results(empty, tmp_path / "t3")
+    assert again["met3_second"] is None and again["met3_second_notes"] is None

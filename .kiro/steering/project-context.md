@@ -58,7 +58,7 @@ El experimento preliminar sobre el monolito de referencia reveló:
 |---------|----------------------|----------------------|----------------------|
 | Cobertura funcional (MET-1) | 62% | >85% | 23 de 29 (79,3 %): umbral no cumplido |
 | Esfuerzo residual (MET-2) | ~37-40 días-persona | Reducción ≥60% | Reducción de 67,0 % (12,125 días-persona): umbral cumplido |
-| Tasa de desplegabilidad (MET-3) | No aplicable: el empaquetado del Baseline con Serverless Framework 3.40.0 falló sin modificar sus archivos | >80% | 45 de 169 recursos (26,6 %): umbral no cumplido |
+| Tasa de desplegabilidad (MET-3) | No aplicable: el empaquetado del Baseline con Serverless Framework 3.40.0 falló sin modificar sus archivos | >80% | Medición 1: 45 de 169 recursos (26,6 %), umbral no cumplido. Medición 2, con el plan que sigue la guía: 167 de 169 (98,8 %), umbral cumplido |
 
 Los resultados salen de `experiment/EVALUATION_REPORT.md` (mediciones del 2026-12-22 y del 2026-12-24); las cifras del Baseline de la columna 2 son las del anteproyecto y no se alteran. En MET-3 el Baseline no tiene tasa medida y no se informa como 0 %.
 
