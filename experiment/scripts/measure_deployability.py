@@ -368,6 +368,7 @@ def simulacro(plan: Mapping[str, Any], rates: Mapping[str, Any], repo: Path = RE
 def build_function_packages(plan: Mapping[str, Any], repo: Path, destination: Path) -> Dict[str, Path]:
     """Un .zip por modulo con `handler.py` en la raiz y `shared/`, tal como los entrego el Baseline (sin editarlos)."""
     root = Path(repo) / plan["function_packages"]["handlers_root"]
+    Path(destination).mkdir(parents=True, exist_ok=True)
     packages = {}
     for module in plan["function_packages"]["modules"]:
         target = Path(destination) / f"{module['module']}.zip"

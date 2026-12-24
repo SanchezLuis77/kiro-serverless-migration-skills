@@ -1173,3 +1173,43 @@ def test_cli_deploy_writes_deployability_json_with_the_t3_rate_and_a_valid_basel
     assert (data["threshold_percent"], data["threshold_applies_to"]) == (80, "t3")
     assert run_info.validate_result(data) == []
     assert run_info.validate_status_block(data["baseline"], "baseline") == []
+
+
+# =====================================================================================================================
+# Empaquetado de funciones del hook `upload_function_packages` (defecto encontrado en la primera pasada real del 2026-12-24)
+# =====================================================================================================================
+def test_build_function_packages_creates_the_destination_folder_and_one_zip_per_module(tmp_path):
+    """La primera pasada real fallo con FileNotFoundError: la carpeta `packages` no existia y los hooks de las pruebas eran no-op."""
+    import zipfile
+
+    plan = json.loads(md.PLAN_FILE.read_text(encoding="utf-8"))
+    destination = tmp_path / "work" / "packages"
+    assert not destination.exists()
+    packages = md.build_function_packages(plan, md.REPO, destination)
+    modules = plan["function_packages"]["modules"]
+    assert sorted(packages) == sorted(module["key"] for module in modules)
+    for module in modules:
+        archive = packages[module["key"]]
+        assert archive == destination / f"{module['module']}.zip" and archive.is_file()
+        names = zipfile.ZipFile(archive).namelist()
+        assert "handler.py" in names and any(name.startswith("shared/") for name in names)
+        assert not any("__pycache__" in name for name in names)
+
+
+def test_the_default_upload_hook_builds_the_packages_and_copies_each_one_to_the_code_bucket(tmp_path):
+    class Recorder:
+        def __init__(self):
+            self.calls = []
+
+        def run(self, argv, timeout=7200, cwd=None):
+            self.calls.append(list(argv))
+            return md.Result(0, "", "")
+
+    plan = json.loads(md.PLAN_FILE.read_text(encoding="utf-8"))
+    runner, work = Recorder(), tmp_path / "work"
+    md._default_hooks()["upload_function_packages"](stack={}, work=work, plan=plan, repo=md.REPO, runner=runner,
+                                                   bucket="kiro-lambda-code-test", region="us-east-1")
+    keys = [module["key"] for module in plan["function_packages"]["modules"]]
+    assert [call[:3] for call in runner.calls] == [["aws", "s3", "cp"]] * len(keys)
+    assert [call[4] for call in runner.calls] == [f"s3://kiro-lambda-code-test/{key}" for key in keys]
+    assert all(Path(call[3]).is_file() for call in runner.calls)

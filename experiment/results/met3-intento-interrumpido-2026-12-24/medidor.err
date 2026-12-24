@@ -1,0 +1,32 @@
+There are unpublished metrics. Please make sure you call publish after you record all metrics.
+There are unpublished metrics. Please make sure you call publish after you record all metrics.
+There are unpublished metrics. Please make sure you call publish after you record all metrics.
+There are unpublished metrics. Please make sure you call publish after you record all metrics.
+There are unpublished metrics. Please make sure you call publish after you record all metrics.
+There are unpublished metrics. Please make sure you call publish after you record all metrics.
+There are unpublished metrics. Please make sure you call publish after you record all metrics.
+Traceback (most recent call last):
+  File "<perfil-de-usuario>\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\scripts\measure_deployability.py", line 721, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "<perfil-de-usuario>\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\scripts\measure_deployability.py", line 717, in main
+    return dry_run(args) if args.dry_run else deploy(args)
+                                              ^^^^^^^^^^^^
+  File "<perfil-de-usuario>\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\scripts\measure_deployability.py", line 681, in deploy
+    payload = measure(treatment="t3", repo=REPO, plan_path=PLAN_FILE, rates_path=RATES_FILE, authorization_path=AUTHORIZATION_FILE,
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<perfil-de-usuario>\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\scripts\measure_deployability.py", line 553, in measure
+    deployed, supplied = deploy_pass(runner, plan_for_run, stacks, simulation["resources_by_stack"], work, repo, authorization.region,
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<perfil-de-usuario>\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\scripts\measure_deployability.py", line 438, in deploy_pass
+    hooks[stack["prepare"]](stack=stack, work=work, plan=plan, repo=repo, runner=runner, bucket=bucket, region=region)
+  File "<perfil-de-usuario>\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\scripts\measure_deployability.py", line 474, in upload_function_packages
+    packages = build_function_packages(plan, repo, Path(work) / "packages")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<perfil-de-usuario>\Desktop\docs\maestria\Proyecto-Grado\kiro-serverless-migration-skills\experiment\scripts\measure_deployability.py", line 374, in build_function_packages
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<perfil-de-usuario>\AppData\Local\Programs\Python\Python311\Lib\zipfile.py", line 1294, in __init__
+    self.fp = io.open(file, filemode)
+              ^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\LSANCH~1\\AppData\\Local\\Temp\\met3-2es31954\\packages\\auth.zip'
