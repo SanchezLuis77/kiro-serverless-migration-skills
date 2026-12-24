@@ -73,4 +73,5 @@ La matriz se comprueba sola: `skills/_test_support/test_traceability.py` falla s
 
 - Suite completa (`python -m pytest -q`) del 2026-12-23: 3129 pasadas, 2 omitidas y 1 `xfail` (el contrato de revocación del Baseline, `test_baseline_logout_revokes_in_the_skill_table`), en 1 h 1 min.
 - Después se añadieron pruebas del Medidor de MET-3 (región de AWS y empaquetado de funciones) y del generador del informe. El CI de `9ff62de` terminó en verde en los 7 trabajos (2026-12-23, ejecución 51382735136) y el de `852cb2d` también (2026-12-24, ejecución 51654122927).
-- La cifra de la suite completa se repite en el punto de control final (tarea 29). El enlace a la ejecución verde del CI final (R26.6) lo registra la tarea 28.5.
+- Ejecución verde del CI (R26.6, tarea 28.5): flujo `Validate Skills` sobre el commit `443a987` (2026-12-24), los 7 trabajos en verde (Linux con PostgreSQL, Windows y un trabajo por Skill): https://github.com/SanchezLuis77/kiro-serverless-migration-skills/actions/runs/51676132943
+- La cifra de la suite completa se repite en el punto de control final (tarea 29).
