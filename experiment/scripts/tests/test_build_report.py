@@ -167,6 +167,51 @@ def test_met_3_is_shown_with_and_without_the_container_image_exclusion_and_the_e
     assert "MET-3 no cumple el umbral" in low and "MET-3 cumple el umbral" not in low
 
 
+# --- Notas de la medición de MET-3 (tarea 27.4) ---------------------------------------------------
+NOTES = ("### Notas de la medición\n\nEstas notas describen la corrida. No cambian la cifra publicada.\n\n"
+         "**Corrida.** Una sola pasada del Medidor el 2026-12-24.\n\n| Stack | Estado final |\n|---|---|\n"
+         "| `kiro-migration-api` | `ROLLBACK_FAILED` |\n\n**Causas.**\n- `kiro-migration-api`: `ProxyMethod` falló.\n"
+         "- No hubo fallas externas.\n\nRango: de 26,0 % a 27,2 %.")
+
+
+def met3_lines(notes=None):
+    return br.met3_section(met3(), notes)
+
+
+def test_the_met_3_notes_are_appended_verbatim_inside_the_met_3_section_after_the_baseline_block():
+    text = report(met3_notes=NOTES + "\n")
+    section = text.split("## MET-3")[1].split("\n## ")[0]
+    assert NOTES in section
+    assert section.index("### Baseline de MET-3") < section.index("El umbral de 80 % se evalúa solo sobre la tasa de T3.") \
+        < section.index(NOTES)
+    assert section.endswith(NOTES + "\n")
+    assert NOTES + "\n\n## Procedencia de los artefactos de T3" in text and "\r" not in text
+
+
+def test_without_notes_the_met_3_section_is_the_same_as_before():
+    plain = met3_lines()
+    assert plain == met3_lines(None) == met3_lines("") == met3_lines("\n \n")
+    assert plain[-2:] == ["El umbral de 80 % se evalúa solo sobre la tasa de T3.", ""]
+    assert report() == report(met3_notes=None) and "Notas de la medición" not in report()
+    assert met3_lines(NOTES)[:len(plain)] == plain
+    assert met3_lines(NOTES)[len(plain):] == NOTES.split("\n") + [""]
+
+
+@pytest.mark.parametrize("block", [not_measured("MET-3"), None])
+def test_the_met_3_notes_are_not_included_when_met_3_is_not_measured(block):
+    text = report(met3=block, met3_notes=NOTES)
+    assert NOTES not in text and "Notas de la medición" not in text
+    assert report(met3=block, met3_notes=NOTES) == report(met3=block)
+
+
+def test_load_results_reads_the_met_3_notes_from_the_given_results_dir_or_returns_none(tmp_path):
+    (tmp_path / "deployability-notas.md").write_bytes(NOTES.encode("utf-8"))
+    assert br.load_results(tmp_path, tmp_path / "t3")["met3_notes"] == NOTES
+    empty = tmp_path / "vacio"
+    empty.mkdir()
+    assert br.load_results(empty, tmp_path / "t3")["met3_notes"] is None
+
+
 PROPERTY = settings(max_examples=40, deadline=None, suppress_health_check=list(HealthCheck))
 
 

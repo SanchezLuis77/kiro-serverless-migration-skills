@@ -196,7 +196,9 @@ def baseline_met3_lines(met3: Mapping[str, Any]) -> List[str]:
     return lines + ["El umbral de 80 % se evalúa solo sobre la tasa de T3.", ""]
 
 
-def met3_section(met3: Optional[Dict]) -> List[str]:
+def met3_section(met3: Optional[Dict], notes: Optional[str] = None) -> List[str]:
+    """Sección de MET-3. Las notas de la medición (`deployability-notas.md`) se añaden tal cual al final, solo si MET-3
+    está `medido`."""
     lines = ["## MET-3: desplegabilidad con `sam deploy` (umbral de más de 80 %)", ""]
     if met3 is None:
         return lines + ["MET-3 no medido: pendiente; se mide al final, tras congelar los Skills y con una autorización "
@@ -215,7 +217,10 @@ def met3_section(met3: Optional[Dict]) -> List[str]:
     lines += [f"MET-3 {verdict} el umbral de más de {threshold} % (tasa de T3: {rate_text(met3['rate'])}).", ""]
     if met3.get("external_failures"):
         lines += ["Fallas externas registradas: " + "; ".join(str(f) for f in met3["external_failures"]) + ".", ""]
-    return lines + baseline_met3_lines(met3)
+    lines += baseline_met3_lines(met3)
+    if notes and notes.strip():
+        lines += notes.rstrip("\n").split("\n") + [""]
+    return lines
 
 
 # --- Tabla Baseline frente a T3 ------------------------------------------------------------------
@@ -336,8 +341,8 @@ def build_report(results: Mapping[str, Any]) -> str:
              "Cada valor lleva la etiqueta `medido` o `no medido` (y `no aplicable` solo para el Baseline de MET-3); "
              "ningún valor se estima. El informe no declara un umbral que la medición no respalda.", ""]
     for part in (comparison_section(t3, baseline, met2, met3), met1_section(t3, baseline), met2_section(met2),
-                 met3_section(met3), provenance_section(results.get("provenance")), limitations_section(),
-                 claude_section(), complementary_section(results.get("complementary")),
+                 met3_section(met3, results.get("met3_notes")), provenance_section(results.get("provenance")),
+                 limitations_section(), claude_section(), complementary_section(results.get("complementary")),
                  versions_section(run, results.get("session_record"))):
         lines += part
     return "\n".join(lines).rstrip("\n") + "\n"
@@ -349,13 +354,15 @@ def _load(path: Path) -> Optional[Dict[str, Any]]:
 
 def load_results(results_dir: Path = RESULTS_DIR, treatment_dir: Path = TREATMENT_DIR) -> Dict[str, Any]:
     record = Path(treatment_dir) / "SESSION_RECORD.md"
+    notes = Path(results_dir) / "deployability-notas.md"
     return {"met1_t3": _load(Path(results_dir) / "functional-coverage-t3.json"),
             "met1_baseline": _load(Path(results_dir) / "functional-coverage-baseline.json"),
             "met2": _load(Path(results_dir) / "residual-effort.json"),
             "met3": _load(Path(results_dir) / "deployability.json"),
             "provenance": _load(Path(treatment_dir) / "provenance.json"),
             "complementary": _load(Path(results_dir) / "complementary-metrics.json"),
-            "session_record": record.read_text(encoding="utf-8") if record.is_file() else None}
+            "session_record": record.read_text(encoding="utf-8") if record.is_file() else None,
+            "met3_notes": notes.read_text(encoding="utf-8") if notes.is_file() else None}
 
 
 def main(argv: Optional[List[str]] = None) -> int:

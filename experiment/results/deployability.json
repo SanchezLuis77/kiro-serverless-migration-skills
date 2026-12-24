@@ -1,0 +1,1308 @@
+{
+  "run": {
+    "commit": "64473cd64fc644e581d0ccb8179f53315f8368c8",
+    "date": "2026-12-24",
+    "python": "3.11.9",
+    "tools": {
+      "cfn-lint": "1.61.0",
+      "sam": null,
+      "aws": "2.43.7",
+      "docker": {
+        "client": null,
+        "engine": null
+      }
+    },
+    "postgres_image": "postgres:15.4"
+  },
+  "metric": "MET-3",
+  "treatment": "t3",
+  "status": "medido",
+  "authorization": {
+    "file": "experiment/DEPLOY_AUTHORIZATION.md",
+    "account": "123677442970",
+    "region": "us-east-1"
+  },
+  "plan_sha256": "9fbe7e255141ccf61275e73364c61aefb53aea9446c9c60cb39b415020ccda2a",
+  "cost_estimate_usd": {
+    "per_hour": 0.4671,
+    "session_hours": 6,
+    "total": 2.8,
+    "shared_cap_total": 2.8,
+    "cap": 10.0,
+    "items": [
+      {
+        "id": "cloudwatch_alarm",
+        "resource_type": "AWS::CloudWatch::Alarm",
+        "quantity": 25,
+        "unit": "mes",
+        "usd_per_hour": 0.003425,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-17T17:17:58Z"
+      },
+      {
+        "id": "cloudwatch_dashboard",
+        "resource_type": "AWS::CloudWatch::Dashboard",
+        "quantity": 6,
+        "unit": "mes",
+        "usd_per_hour": 0.024658,
+        "rate_status": "no verificada",
+        "source": "https://aws.amazon.com/cloudwatch/pricing/",
+        "consulted": "2026-12-22",
+        "price_list_published": null
+      },
+      {
+        "id": "public_ipv4",
+        "resource_type": "AWS::EC2::EIP",
+        "quantity": 1,
+        "unit": "hora",
+        "usd_per_hour": 0.005,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-14T17:14:13Z"
+      },
+      {
+        "id": "nat_gateway",
+        "resource_type": "AWS::EC2::NatGateway",
+        "quantity": 1,
+        "unit": "hora",
+        "usd_per_hour": 0.045,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-22T00:01:54Z"
+      },
+      {
+        "id": "network_load_balancer",
+        "resource_type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+        "quantity": 1,
+        "unit": "hora",
+        "usd_per_hour": 0.0285,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSELB/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-10T17:54:11Z"
+      },
+      {
+        "id": "aurora_serverless_v2_postgresql",
+        "resource_type": "AWS::RDS::DBInstance",
+        "quantity": 2.0,
+        "unit": "ACU-hora",
+        "usd_per_hour": 0.24,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-18T17:57:24Z"
+      },
+      {
+        "id": "rds_proxy_serverless_v2",
+        "resource_type": "AWS::RDS::DBProxy",
+        "quantity": 1,
+        "unit": "ACU-hora",
+        "usd_per_hour": 0.12,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-18T17:57:24Z"
+      },
+      {
+        "id": "secrets_manager_secret",
+        "resource_type": "AWS::SecretsManager::Secret",
+        "quantity": 1,
+        "unit": "mes",
+        "usd_per_hour": 0.000548,
+        "rate_status": "verificada",
+        "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSSecretsManager/current/us-east-1/index.json",
+        "consulted": "2026-12-22",
+        "price_list_published": "2026-12-10T17:54:28Z"
+      }
+    ],
+    "unverified": [
+      "rds_proxy_serverless_v2: El minimo de 8 ACU no aparece en la pagina oficial de precios ni en la lista de precios; solo en fuentes de terceros. Si el minimo es menor, el costo real es menor que el estimado.",
+      "cloudwatch_dashboard: El valor de 3 USD por dashboard y mes no se pudo confirmar el 2026-12-22 en una fuente oficial consultable; se incluye como cota conservadora sin descontar el uso gratuito."
+    ]
+  },
+  "threshold_percent": 80,
+  "threshold_applies_to": "t3",
+  "stacks": [
+    {
+      "name": "kiro-migration-vpc",
+      "template": "experiment/treatment-3/output/persistence/template-vpc.yaml",
+      "stack_status": "CREATE_COMPLETE",
+      "deploy_exit": 0,
+      "resources": [
+        {
+          "logical_id": "VPC",
+          "type": "AWS::EC2::VPC",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:03.755000+00:00"
+        },
+        {
+          "logical_id": "InternetGateway",
+          "type": "AWS::EC2::InternetGateway",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:06.841000+00:00"
+        },
+        {
+          "logical_id": "AttachGateway",
+          "type": "AWS::EC2::VPCGatewayAttachment",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:06.692000+00:00"
+        },
+        {
+          "logical_id": "PublicSubnet1",
+          "type": "AWS::EC2::Subnet",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:08.395000+00:00"
+        },
+        {
+          "logical_id": "PublicSubnet2",
+          "type": "AWS::EC2::Subnet",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:08.409000+00:00"
+        },
+        {
+          "logical_id": "PrivateSubnet1",
+          "type": "AWS::EC2::Subnet",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:11.556000+00:00"
+        },
+        {
+          "logical_id": "PrivateSubnet2",
+          "type": "AWS::EC2::Subnet",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:11.577000+00:00"
+        },
+        {
+          "logical_id": "NATGatewayEIP",
+          "type": "AWS::EC2::EIP",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:25.551000+00:00"
+        },
+        {
+          "logical_id": "NATGateway",
+          "type": "AWS::EC2::NatGateway",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:12:56.059000+00:00"
+        },
+        {
+          "logical_id": "PublicRouteTable",
+          "type": "AWS::EC2::RouteTable",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:15.985000+00:00"
+        },
+        {
+          "logical_id": "PublicRoute",
+          "type": "AWS::EC2::Route",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:17.885000+00:00"
+        },
+        {
+          "logical_id": "PublicSubnet1RouteTableAssociation",
+          "type": "AWS::EC2::SubnetRouteTableAssociation",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:10.737000+00:00"
+        },
+        {
+          "logical_id": "PublicSubnet2RouteTableAssociation",
+          "type": "AWS::EC2::SubnetRouteTableAssociation",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:10.429000+00:00"
+        },
+        {
+          "logical_id": "PrivateRouteTable",
+          "type": "AWS::EC2::RouteTable",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:15.586000+00:00"
+        },
+        {
+          "logical_id": "PrivateRoute",
+          "type": "AWS::EC2::Route",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:12:58.083000+00:00"
+        },
+        {
+          "logical_id": "PrivateSubnet1RouteTableAssociation",
+          "type": "AWS::EC2::SubnetRouteTableAssociation",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:13.753000+00:00"
+        },
+        {
+          "logical_id": "PrivateSubnet2RouteTableAssociation",
+          "type": "AWS::EC2::SubnetRouteTableAssociation",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:13.980000+00:00"
+        },
+        {
+          "logical_id": "LambdaSecurityGroup",
+          "type": "AWS::EC2::SecurityGroup",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:13.295000+00:00"
+        },
+        {
+          "logical_id": "RDSSecurityGroup",
+          "type": "AWS::EC2::SecurityGroup",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:16.282000+00:00"
+        },
+        {
+          "logical_id": "RDSSecurityGroupSelfIngress",
+          "type": "AWS::EC2::SecurityGroupIngress",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:11:18.355000+00:00"
+        }
+      ]
+    },
+    {
+      "name": "kiro-migration-rds",
+      "template": "experiment/treatment-3/output/persistence/template-rds.yaml",
+      "stack_status": "CREATE_COMPLETE",
+      "deploy_exit": 0,
+      "resources": [
+        {
+          "logical_id": "DBSecret",
+          "type": "AWS::SecretsManager::Secret",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:13:20.726000+00:00"
+        },
+        {
+          "logical_id": "DBSubnetGroup",
+          "type": "AWS::RDS::DBSubnetGroup",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:13:20.964000+00:00"
+        },
+        {
+          "logical_id": "DBCluster",
+          "type": "AWS::RDS::DBCluster",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:13:57.101000+00:00"
+        },
+        {
+          "logical_id": "DBSecretAttachment",
+          "type": "AWS::SecretsManager::SecretTargetAttachment",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:14:01.281000+00:00"
+        },
+        {
+          "logical_id": "DBInstance1",
+          "type": "AWS::RDS::DBInstance",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:20:06.615000+00:00"
+        },
+        {
+          "logical_id": "DBProxy",
+          "type": "AWS::RDS::DBProxy",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:23:38.751000+00:00"
+        },
+        {
+          "logical_id": "DBProxyTargetGroup",
+          "type": "AWS::RDS::DBProxyTargetGroup",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:27:19.298000+00:00"
+        },
+        {
+          "logical_id": "DBProxyRole",
+          "type": "AWS::IAM::Role",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:13:38.163000+00:00"
+        }
+      ]
+    },
+    {
+      "name": "kiro-migration-ssm",
+      "template": "experiment/treatment-3/output/persistence/template-ssm.yaml",
+      "stack_status": "CREATE_COMPLETE",
+      "deploy_exit": 0,
+      "resources": [
+        {
+          "logical_id": "DBProxyEndpointParameter",
+          "type": "AWS::SSM::Parameter",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:27:41.768000+00:00"
+        },
+        {
+          "logical_id": "DBNameParameter",
+          "type": "AWS::SSM::Parameter",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:27:41.610000+00:00"
+        },
+        {
+          "logical_id": "DBSecretArnParameter",
+          "type": "AWS::SSM::Parameter",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:27:41.708000+00:00"
+        },
+        {
+          "logical_id": "DBPortParameter",
+          "type": "AWS::SSM::Parameter",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:27:41.655000+00:00"
+        }
+      ]
+    },
+    {
+      "name": "kiro-migration-authorizer",
+      "template": "experiment/treatment-3/output/strangler/template-authorizer.yaml",
+      "stack_status": "CREATE_COMPLETE",
+      "deploy_exit": 0,
+      "resources": [
+        {
+          "logical_id": "TokenBlacklistTable",
+          "type": "AWS::DynamoDB::Table",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:28:24.212000+00:00"
+        },
+        {
+          "logical_id": "AuthorizerLogGroup",
+          "type": "AWS::Logs::LogGroup",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:29:03.537000+00:00"
+        },
+        {
+          "logical_id": "AuthorizerFunction",
+          "type": "AWS::Lambda::Function",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:28:53.527000+00:00"
+        },
+        {
+          "logical_id": "AuthorizerFunctionRole",
+          "type": "AWS::IAM::Role",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:28:42.421000+00:00"
+        }
+      ]
+    },
+    {
+      "name": "kiro-migration-s3",
+      "template": "experiment/treatment-3/output/uploads/template-s3.yaml",
+      "stack_status": "CREATE_COMPLETE",
+      "deploy_exit": 0,
+      "resources": [
+        {
+          "logical_id": "UploadBucket",
+          "type": "AWS::S3::Bucket",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:29:37.115000+00:00"
+        },
+        {
+          "logical_id": "UploadBucketPolicy",
+          "type": "AWS::S3::BucketPolicy",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:29:39.476000+00:00"
+        }
+      ]
+    },
+    {
+      "name": "kiro-migration-api",
+      "template": "experiment/treatment-3/output/strangler/phases/template-api-phase-5.yaml",
+      "stack_status": "ROLLBACK_FAILED",
+      "deploy_exit": 1,
+      "error_excerpt": "\n\tUploading to kiro-migration-api/71ebaa552f00db1d0a53d2019b4cbcc1.template  51028 / 51028  (100.00%)\n\nError: Failed to create/update the stack: kiro-migration-api, Waiter StackCreateComplete failed: Waiter encountered a terminal failure state: For expression \"Stacks[].StackStatus\" we matched expected path: \"ROLLBACK_FAILED\" at least once\n",
+      "resources": [
+        {
+          "logical_id": "RestAPI",
+          "type": "AWS::ApiGateway::RestApi",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:27.890000+00:00"
+        },
+        {
+          "logical_id": "Authorizer",
+          "type": "AWS::ApiGateway::Authorizer",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:20.914000+00:00"
+        },
+        {
+          "logical_id": "AuthorizerInvokePermission",
+          "type": "AWS::Lambda::Permission",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.317000+00:00"
+        },
+        {
+          "logical_id": "VpcLink",
+          "type": "AWS::ApiGateway::VpcLink",
+          "final_status": "DELETE_FAILED",
+          "at": "2026-12-24T14:38:08.091000+00:00",
+          "failure_cause": "plantilla",
+          "failure_reason": "Resource handler returned message: \"Error occurred during operation 'AWS::ApiGateway::VpcLink'.\" (RequestToken: 1c26ad5e-07b9-3fe8-8852-7d78ef8f3c60, HandlerErrorCode: InternalFailure)"
+        },
+        {
+          "logical_id": "MonolithNLB",
+          "type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:32:17.033000+00:00"
+        },
+        {
+          "logical_id": "MonolithTargetGroup",
+          "type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:08.232000+00:00"
+        },
+        {
+          "logical_id": "MonolithListener",
+          "type": "AWS::ElasticLoadBalancingV2::Listener",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.841000+00:00"
+        },
+        {
+          "logical_id": "ApiResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:26.389000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:22.258000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthLoginResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:16.382000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthLogoutResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:13.072000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthMeResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:11.783000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthPasswordResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:20.832000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthRegisterResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:21.004000+00:00"
+        },
+        {
+          "logical_id": "ApiClientesResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:21.120000+00:00"
+        },
+        {
+          "logical_id": "ApiClientesClienteIdResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:18.338000+00:00"
+        },
+        {
+          "logical_id": "ApiClientesClienteIdHistorialResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:17.069000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:21.539000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesEstadoCacheResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:17.247000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesIngresosResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:18.473000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesResumenResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:08.706000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesServiciosTopResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:20.084000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesTecnicosResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:18.530000+00:00"
+        },
+        {
+          "logical_id": "ApiServiciosResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:20.429000+00:00"
+        },
+        {
+          "logical_id": "ApiServiciosCategoriasResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:17.680000+00:00"
+        },
+        {
+          "logical_id": "ApiServiciosServicioIdResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:19.193000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:24.952000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesOrdenIdResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:23.637000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesOrdenIdAdjuntoResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:17.344000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesOrdenIdEstadoResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:18.814000+00:00"
+        },
+        {
+          "logical_id": "ProxyResource",
+          "type": "AWS::ApiGateway::Resource",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:17.681000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthLoginPostMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.394000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthLogoutPostMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.436000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthMeGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.439000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthPasswordPutMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.426000+00:00"
+        },
+        {
+          "logical_id": "ApiAuthRegisterPostMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.564000+00:00"
+        },
+        {
+          "logical_id": "ApiClientesGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.485000+00:00"
+        },
+        {
+          "logical_id": "ApiClientesPostMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.372000+00:00"
+        },
+        {
+          "logical_id": "ApiClientesClienteIdDeleteMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.368000+00:00"
+        },
+        {
+          "logical_id": "ApiClientesClienteIdGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.300000+00:00"
+        },
+        {
+          "logical_id": "ApiClientesClienteIdPutMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.463000+00:00"
+        },
+        {
+          "logical_id": "ApiClientesClienteIdHistorialGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.393000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesEstadoCacheGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.436000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesIngresosGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.344000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesResumenGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.280000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesServiciosTopGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.458000+00:00"
+        },
+        {
+          "logical_id": "ApiReportesTecnicosGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.526000+00:00"
+        },
+        {
+          "logical_id": "ApiServiciosGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.304000+00:00"
+        },
+        {
+          "logical_id": "ApiServiciosPostMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.512000+00:00"
+        },
+        {
+          "logical_id": "ApiServiciosCategoriasGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.297000+00:00"
+        },
+        {
+          "logical_id": "ApiServiciosServicioIdDeleteMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.459000+00:00"
+        },
+        {
+          "logical_id": "ApiServiciosServicioIdGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.561000+00:00"
+        },
+        {
+          "logical_id": "ApiServiciosServicioIdPutMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.418000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.399000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesPostMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.460000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesOrdenIdDeleteMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.465000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesOrdenIdGetMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.410000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesOrdenIdPutMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.341000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesOrdenIdAdjuntoPostMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.421000+00:00"
+        },
+        {
+          "logical_id": "ApiTransaccionesOrdenIdEstadoPatchMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.369000+00:00"
+        },
+        {
+          "logical_id": "ProxyMethod",
+          "type": "AWS::ApiGateway::Method",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.445000+00:00",
+          "failure_cause": "plantilla",
+          "failure_reason": "Resource handler returned message: \"Invalid HTTP endpoint specified for URI (Service: ApiGateway, Status Code: 400, Request ID: a6538fab-667f-47e7-bf67-d8bbc861a213) (SDK Attempt Count: 1)\" (RequestToken: f344e68c-5142-2a97-5912-0e91407c655b, HandlerErrorCode: InvalidRequest)"
+        },
+        {
+          "logical_id": "AuthFunctionRole",
+          "type": "AWS::IAM::Role",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:57:18.319000+00:00"
+        },
+        {
+          "logical_id": "AuthFunctionInvokePermission",
+          "type": "AWS::Lambda::Permission",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.539000+00:00"
+        },
+        {
+          "logical_id": "ClientesFunctionRole",
+          "type": "AWS::IAM::Role",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:24.038000+00:00"
+        },
+        {
+          "logical_id": "ClientesFunctionInvokePermission",
+          "type": "AWS::Lambda::Permission",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.492000+00:00"
+        },
+        {
+          "logical_id": "ServiciosFunctionRole",
+          "type": "AWS::IAM::Role",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:24.318000+00:00"
+        },
+        {
+          "logical_id": "ServiciosFunctionInvokePermission",
+          "type": "AWS::Lambda::Permission",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.381000+00:00"
+        },
+        {
+          "logical_id": "TransaccionesFunctionRole",
+          "type": "AWS::IAM::Role",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:25.305000+00:00"
+        },
+        {
+          "logical_id": "TransaccionesFunctionInvokePermission",
+          "type": "AWS::Lambda::Permission",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.327000+00:00"
+        },
+        {
+          "logical_id": "ReportesFunctionRole",
+          "type": "AWS::IAM::Role",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:24.248000+00:00"
+        },
+        {
+          "logical_id": "ReportesFunctionInvokePermission",
+          "type": "AWS::Lambda::Permission",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:06.535000+00:00"
+        },
+        {
+          "logical_id": "ApiDeployment8d3e93b9",
+          "type": "AWS::ApiGateway::Deployment",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ApiStage",
+          "type": "AWS::ApiGateway::Stage",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthFunction",
+          "type": "AWS::Lambda::Function",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:57:06.809000+00:00"
+        },
+        {
+          "logical_id": "ClientesFunction",
+          "type": "AWS::Lambda::Function",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:12.889000+00:00"
+        },
+        {
+          "logical_id": "ServiciosFunction",
+          "type": "AWS::Lambda::Function",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:12.986000+00:00"
+        },
+        {
+          "logical_id": "TransaccionesFunction",
+          "type": "AWS::Lambda::Function",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:12.847000+00:00"
+        },
+        {
+          "logical_id": "ReportesFunction",
+          "type": "AWS::Lambda::Function",
+          "final_status": "DELETE_COMPLETE",
+          "at": "2026-12-24T14:38:13.224000+00:00"
+        }
+      ]
+    },
+    {
+      "name": "kiro-migration-presigned-lambda",
+      "template": "experiment/treatment-3/output/uploads/template-presigned-lambda.yaml",
+      "stack_status": "CREATE_COMPLETE",
+      "deploy_exit": 0,
+      "resources": [
+        {
+          "logical_id": "PresignedApiStage",
+          "type": "AWS::ApiGateway::Stage",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:58:32.077000+00:00"
+        },
+        {
+          "logical_id": "PresignedApiDeployment0c8f92f443",
+          "type": "AWS::ApiGateway::Deployment",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "PresignedUrlFunctionGetUploadUrlPermissionStage",
+          "type": "AWS::Lambda::Permission",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:58:28.348000+00:00"
+        },
+        {
+          "logical_id": "PresignedUrlFunctionRole",
+          "type": "AWS::IAM::Role",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:58:12.891000+00:00"
+        },
+        {
+          "logical_id": "PresignedApi",
+          "type": "AWS::ApiGateway::RestApi",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:58:26.746000+00:00"
+        },
+        {
+          "logical_id": "PresignedUrlFunction",
+          "type": "AWS::Lambda::Function",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:58:23.854000+00:00"
+        },
+        {
+          "logical_id": "PresignedApiUploadsAuthorizerAuthorizerPermission",
+          "type": "AWS::Lambda::Permission",
+          "final_status": "CREATE_COMPLETE",
+          "at": "2026-12-24T14:58:28.571000+00:00"
+        }
+      ]
+    },
+    {
+      "name": "kiro-migration-observability",
+      "template": "experiment/treatment-3/output/observability/template-observability.yaml",
+      "stack_status": "ROLLBACK_COMPLETE",
+      "deploy_exit": 1,
+      "error_excerpt": "\n\tUploading to kiro-migration-observability/5dfc0666e9eb042e7932f07114bb4976.template  46876 / 46876  (100.00%)\n\nError: Failed to create/update the stack: kiro-migration-observability, Waiter StackCreateComplete failed: Waiter encountered a terminal failure state: For expression \"Stacks[].StackStatus\" we matched expected path: \"ROLLBACK_COMPLETE\" at least once\n",
+      "resources": [
+        {
+          "logical_id": "AlertTopic",
+          "type": "AWS::SNS::Topic",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AlertSubscription",
+          "type": "AWS::SNS::Subscription",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthErrorsAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthThrottlesAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthDurationAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthLogGroup",
+          "type": "AWS::Logs::LogGroup",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthErrorLogsFilter",
+          "type": "AWS::Logs::MetricFilter",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ClientesErrorsAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ClientesThrottlesAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ClientesDurationAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ClientesLogGroup",
+          "type": "AWS::Logs::LogGroup",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ClientesErrorLogsFilter",
+          "type": "AWS::Logs::MetricFilter",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ReportesErrorsAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ReportesThrottlesAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ReportesDurationAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ReportesLogGroup",
+          "type": "AWS::Logs::LogGroup",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ReportesErrorLogsFilter",
+          "type": "AWS::Logs::MetricFilter",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ServiciosErrorsAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ServiciosThrottlesAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ServiciosDurationAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ServiciosLogGroup",
+          "type": "AWS::Logs::LogGroup",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ServiciosErrorLogsFilter",
+          "type": "AWS::Logs::MetricFilter",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "TransaccionesErrorsAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "TransaccionesThrottlesAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "TransaccionesDurationAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "TransaccionesLogGroup",
+          "type": "AWS::Logs::LogGroup",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "TransaccionesErrorLogsFilter",
+          "type": "AWS::Logs::MetricFilter",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthorizerErrorsAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthorizerThrottlesAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthorizerDurationAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthorizerErrorLogsFilter",
+          "type": "AWS::Logs::MetricFilter",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "PresignedUrlErrorsAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "PresignedUrlThrottlesAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "PresignedUrlDurationAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "PresignedUrlLogGroup",
+          "type": "AWS::Logs::LogGroup",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "PresignedUrlErrorLogsFilter",
+          "type": "AWS::Logs::MetricFilter",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "Api5xxAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ApiLatencyAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ProxyConnectionsAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuroraCapacityAlarm",
+          "type": "AWS::CloudWatch::Alarm",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "AuthDashboard",
+          "type": "AWS::CloudWatch::Dashboard",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ClientesDashboard",
+          "type": "AWS::CloudWatch::Dashboard",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ReportesDashboard",
+          "type": "AWS::CloudWatch::Dashboard",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "ServiciosDashboard",
+          "type": "AWS::CloudWatch::Dashboard",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "TransaccionesDashboard",
+          "type": "AWS::CloudWatch::Dashboard",
+          "final_status": "NO_CREADO",
+          "at": null
+        },
+        {
+          "logical_id": "PlatformDashboard",
+          "type": "AWS::CloudWatch::Dashboard",
+          "final_status": "NO_CREADO",
+          "at": null
+        }
+      ]
+    }
+  ],
+  "rate": {
+    "deployed": 45,
+    "total": 169,
+    "percent": 26.6
+  },
+  "rate_excluding_external_causes": {
+    "deployed": 45,
+    "total": 169,
+    "percent": 26.6
+  },
+  "rate_excluding_container_image_templates": {
+    "deployed": 45,
+    "total": 169,
+    "percent": 26.6
+  },
+  "external_failures": [],
+  "phases_not_deployed": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "cleanup": {
+    "stacks_remaining": [],
+    "buckets_remaining": [],
+    "script_exit": 0,
+    "verified": true,
+    "clean": true
+  },
+  "baseline": {
+    "status": "no aplicable",
+    "reason": "El empaquetado falló por causas ajenas a las plantillas: Serverless plugin \"serverless-python-requirements\" not found. Make sure it's installed and listed in the \"plugins\" section of your serverless config file. Run \"serverless plugin install -n serverless-python-requirements\" to install it.",
+    "attempt": {
+      "procedure": "serverless package sobre una copia de trabajo y sam deploy con el mismo protocolo que T3",
+      "time_box_hours": 4,
+      "elapsed_seconds": 3.9060000000172295,
+      "source_tree_sha256_before": "2c6077aaf063b95cc6a45e98d92e9e98d470fcfc868f7551bafa634079840d19",
+      "source_tree_sha256_after": "2c6077aaf063b95cc6a45e98d92e9e98d470fcfc868f7551bafa634079840d19",
+      "evidence": [
+        {
+          "command": "serverless --version",
+          "exit_code": 0,
+          "output_excerpt": "Framework Core: 3.40.0\nPlugin: 7.2.3\nSDK: 4.5.1",
+          "date": "2026-12-23"
+        },
+        {
+          "command": "serverless package",
+          "exit_code": 1,
+          "output_excerpt": "Error:\nServerless plugin \"serverless-python-requirements\" not found. Make sure it's installed and listed in the \"plugins\" section of your serverless config file. Run \"serverless plugin install -n serverless-python-requirements\" to install it.\nEnvironment: win32, node 24.13.0, framework 3.40.0, plugin 7.2.3, SDK 4.5.1\nDocs:        docs.serverless.com\nSupport:     forum.serverless.com\nBugs:        github.com/serverless/serverless/issues",
+          "date": "2026-12-23"
+        }
+      ]
+    }
+  },
+  "parameters_supplied": {
+    "kiro-migration-vpc": {
+      "EnvironmentName": "taller"
+    },
+    "kiro-migration-rds": {
+      "EnvironmentName": "taller"
+    },
+    "kiro-migration-ssm": {
+      "EnvironmentName": "taller"
+    },
+    "kiro-migration-authorizer": {
+      "EnvironmentName": "taller",
+      "JWTSecretKey": "<secreto: no registrado>"
+    },
+    "kiro-migration-s3": {
+      "Environment": "dev"
+    },
+    "kiro-migration-api": {
+      "EnvironmentName": "taller",
+      "ApiStageName": "prod",
+      "LambdaCodeBucket": "kiro-lambda-code-123677442970-12240910",
+      "JWTSecretKey": "<secreto: no registrado>",
+      "AttachmentsBucketName": "taller-uploads-becb2832-dev",
+      "AuthCodeKey": "auth/auth.zip",
+      "ClientesCodeKey": "clientes/clientes.zip",
+      "ServiciosCodeKey": "servicios/servicios.zip",
+      "TransaccionesCodeKey": "transacciones/transacciones.zip",
+      "ReportesCodeKey": "reportes/reportes.zip"
+    },
+    "kiro-migration-presigned-lambda": {
+      "Environment": "dev",
+      "BucketStackName": "kiro-migration-s3",
+      "AuthorizerFunctionArn": "arn:aws:lambda:us-east-1:123677442970:function:taller-jwt-authorizer"
+    },
+    "kiro-migration-observability": {
+      "EnvironmentName": "taller"
+    }
+  }
+}
