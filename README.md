@@ -34,20 +34,34 @@ Experimento empírico preliminar sobre un monolito Flask (5 módulos, 29 endpoin
 
 ## Skills desarrollados
 
-| # | Carpeta | Qué hace | Script (líneas) | Pruebas |
+| # | Carpeta | Qué hace y qué genera | Script (líneas) | Pruebas |
 |---|---|---|---|---|
-| 1 | `skill-01-analyzer` | Analiza el monolito con AST y genera `migration-manifest.json` | 2.388 | 74 |
-| 2 | `skill-02-persistence` | VPC, Aurora Serverless v2, RDS Proxy; avisa de funciones SQLite no portables | 1.107 | 14 |
-| 3 | `skill-03-strangler` | API Gateway, Lambda Authorizer JWT, tabla DynamoDB de revocación, plan por fases | 992 | 50 |
-| 4 | `skill-04-uploads` | Bucket S3 y Lambda de POST firmado para reemplazar el guardado en disco | 1.073 | 52 |
-| 5 | `skill-05-validator` | Valida la salida de los Skills 2 a 4 y genera la lista de verificación | 740 | 6 |
+| 1 | `skill-01-analyzer` | Analiza el monolito con AST y genera `migration-manifest.json`: destino de cómputo por endpoint, patrón de diseño recomendado (capas simples o arquitectura hexagonal), anti-patrones y secuencia de migración | 2.810 | 230 |
+| 2 | `skill-02-persistence` | VPC, Aurora Serverless v2, RDS Proxy y parámetros SSM; copias adaptadas de los modelos SQLAlchemy (`db-layer/`), entorno Alembic con la revisión inicial del esquema (`alembic/`) e informe de funciones SQL no portables | 3.157 | 313 |
+| 3 | `skill-03-strangler` | API Gateway, Lambda Authorizer JWT, tabla DynamoDB de revocación, plantillas por fases (`phases/`) y de rollback por módulo (`rollback/`), y reglas de enrutamiento | 3.071 | 591 |
+| 4 | `skill-04-uploads` | Bucket S3 y Lambda de POST firmado para reemplazar el guardado en disco, guía de migración del cliente y evaluación de estrategias de almacenamiento (`STORAGE_STRATEGY_EVALUATION.md`) | 2.074 | 261 |
+| 5 | `skill-05-validator` | Valida la salida de los Skills 2 a 4 (reporte, lista de verificación y cobertura de brechas) y, con `--generate`, la observabilidad (alarmas, tableros y filtros de métricas de CloudWatch) y la operación (eventos de prueba, datos de desarrollo, pruebas generadas y entorno local) | 4.696 | 488 |
+
+Las líneas son las de los scripts de cada Skill; las pruebas son las que `pytest` recolecta en la carpeta de cada Skill. La suite completa tiene 3.150 (con las de `skills/_test_support/` y `experiment/`).
 
 Las pruebas (`python -m pytest`) validan las plantillas con `cfn-lint`, ejecutan el código Lambda generado y
 comprueban el formato de los `SKILL.md` con el validador oficial del estándar.
 
 Estado de los defectos conocidos y de lo corregido tras la revisión:
 [`docs/CORRECCIONES_POST_VALIDACION.md`](docs/CORRECCIONES_POST_VALIDACION.md).
-Resultados del experimento: [`experiment/treatment-3/EXECUTION_REPORT.md`](experiment/treatment-3/EXECUTION_REPORT.md).
+### Resultados de la evaluación
+
+Informe completo: [`experiment/EVALUATION_REPORT.md`](experiment/EVALUATION_REPORT.md). Cómo reproducirlo: [`experiment/REPRODUCIR.md`](experiment/REPRODUCIR.md).
+
+| Métrica | Umbral | Resultado de T3 (con Skills) | Veredicto |
+|---|---|---|---|
+| MET-1 cobertura funcional | más de 85 % (25 de 29 endpoints) | 23 de 29 (79,3 %) | no cumple |
+| MET-2 esfuerzo residual | reducción de al menos 60 % | 67,0 % (12,125 días-persona frente a 36,75 del Baseline) | cumple |
+| MET-3 desplegabilidad | más de 80 % | 45 de 169 recursos (26,6 %) | no cumple |
+
+El Baseline entregado cubre 0 de 29 endpoints en MET-1 y, medido en un entorno común con la misma infraestructura, 23 de 29 igual que T3. En MET-3 el Baseline no tiene tasa medida (`no aplicable`): el Serverless Framework 3.40.0 no encontró el plugin `serverless-python-requirements` y no se modificó el Baseline para que empaquetara. Ningún Skill genera handlers de negocio: T3 usó los del Baseline sin editarlos. Las cifras y los umbrales del anteproyecto no se cambiaron para ajustar los resultados.
+
+Informe de la ejecución preliminar del tratamiento 3: [`experiment/treatment-3/EXECUTION_REPORT.md`](experiment/treatment-3/EXECUTION_REPORT.md).
 
 ---
 
@@ -73,8 +87,8 @@ python skills/skill-02-persistence/scripts/generate_persistence.py --manifest mo
 python skills/skill-03-strangler/scripts/generate_strangler.py     --manifest monolith/migration-manifest.json
 python skills/skill-04-uploads/scripts/generate_uploads.py         --manifest monolith/migration-manifest.json --bucket-name mi-bucket
 
-# 5. Validar -> serverless-output/validation/
-python skills/skill-05-validator/scripts/validate_infrastructure.py --manifest monolith/migration-manifest.json
+# 5. Validar -> serverless-output/validation/ (con --generate all, también serverless-output/observability/ y serverless-output/operations/)
+python skills/skill-05-validator/scripts/validate_infrastructure.py --manifest monolith/migration-manifest.json --generate all
 ```
 
 Convenciones que debes respetar para que el Skill 5 encuentre los archivos: el manifiesto queda en
@@ -157,12 +171,21 @@ Una petición razonable para empezar: *"Analiza el monolito Flask de `monolith/`
 
 ## Desarrollo y pruebas
 
-```bash
+Las pruebas usan **Python 3.11**. Las de PostgreSQL necesitan **Docker Desktop iniciado** (comprueba `docker ps`); con el motor apagado esas pruebas se omiten y lo dicen. En **PowerShell 5**, borra antes las variables de codificación en cada ventana nueva.
+
+```powershell
 python -m pip install -r requirements-dev.txt
+Remove-Item Env:PYTHONIOENCODING,Env:PYTHONUTF8 -ErrorAction SilentlyContinue
 python -m pytest
 ```
 
-`requirements-dev.txt` solo se necesita para las pruebas; los Skills en sí no tienen dependencias.
+`requirements-dev.txt` solo se necesita para las pruebas; los Skills en sí no tienen dependencias. El flujo `Validate Skills` de GitHub Actions ejecuta la misma suite en Linux (con PostgreSQL), en Windows y por Skill.
+
+### Restricciones de compatibilidad
+
+- Solo monolitos **Python con Flask y SQLAlchemy**.
+- Solo **AWS** (sin multi-nube).
+- Los Skills **no refactorizan** la lógica de negocio ni **migran datos de producción**: generan archivos de infraestructura, guías y plantillas.
 
 ## Servicios AWS objetivo
 

@@ -22,19 +22,21 @@ Kiro_MSI_Project/
 │   ├── skill-03-strangler/
 │   ├── skill-04-uploads/
 │   └── skill-05-validator/
-├── evaluation/             # Scripts y resultados del experimento comparativo
+├── experiment/             # Scripts, resultados e informe del experimento comparativo
 └── docs/                   # Documentación académica del proyecto
 ```
 
 ## Los 5 Agent Skills a Desarrollar
 
-| # | Skill | Capa que cierra | Prioridad |
-|---|-------|----------------|-----------|
-| 1 | Analizador de monolito + manifiesto de migración | Análisis | Alta |
-| 2 | Migrador de persistencia (RDS/VPC/migraciones) | Persistencia | Alta |
-| 3 | Orquestador de coexistencia Strangler Fig | Autenticación/Coexistencia | Alta |
-| 4 | Migrador de uploads (S3/pre-signed URLs) | Operacional | Media |
-| 5 | Validador post-generación (completitud del output) | Observabilidad/Validación | Media |
+| # | Skill | Capa que cierra | Prioridad | Estado |
+|---|-------|----------------|-----------|--------|
+| 1 | Analizador de monolito + manifiesto de migración | Análisis | Alta | Desarrollado y congelado |
+| 2 | Migrador de persistencia (RDS/VPC/migraciones) | Persistencia | Alta | Desarrollado y congelado |
+| 3 | Orquestador de coexistencia Strangler Fig | Autenticación/Coexistencia | Alta | Desarrollado y congelado |
+| 4 | Migrador de uploads (S3/pre-signed URLs) | Operacional | Media | Desarrollado y congelado |
+| 5 | Validador post-generación (completitud del output) | Observabilidad/Validación | Media | Desarrollado y congelado |
+
+Los cinco Skills están desarrollados y congelados con la etiqueta `skills-freeze-v1.0`; desde entonces solo cambió código de apoyo de pruebas. Ningún Skill genera handlers de negocio: la guía del Skill 03 dice que los aporta el desarrollador.
 
 ## Brechas de Automatización Identificadas (Baseline)
 
@@ -52,11 +54,13 @@ El experimento preliminar sobre el monolito de referencia reveló:
 
 ## Métricas de Evaluación
 
-| Métrica | Baseline (sin Skills) | Objetivo (con Skills) |
-|---------|----------------------|----------------------|
-| Cobertura funcional | 62% | >85% |
-| Esfuerzo residual | ~37-40 días-persona | Reducción ≥60% |
-| Tasa de desplegabilidad | Por medir | >80% |
+| Métrica | Baseline (sin Skills) | Objetivo (con Skills) | Resultado medido con Skills (T3) |
+|---------|----------------------|----------------------|----------------------|
+| Cobertura funcional (MET-1) | 62% | >85% | 23 de 29 (79,3 %): umbral no cumplido |
+| Esfuerzo residual (MET-2) | ~37-40 días-persona | Reducción ≥60% | Reducción de 67,0 % (12,125 días-persona): umbral cumplido |
+| Tasa de desplegabilidad (MET-3) | No aplicable: el empaquetado del Baseline con Serverless Framework 3.40.0 falló sin modificar sus archivos | >80% | 45 de 169 recursos (26,6 %): umbral no cumplido |
+
+Los resultados salen de `experiment/EVALUATION_REPORT.md` (mediciones del 2026-12-22 y del 2026-12-24); las cifras del Baseline de la columna 2 son las del anteproyecto y no se alteran. En MET-3 el Baseline no tiene tasa medida y no se informa como 0 %.
 
 ## Servicios AWS Objetivo
 
