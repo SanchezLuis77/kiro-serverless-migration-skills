@@ -358,3 +358,66 @@ def test_the_program_writes_the_report_from_the_results_folder_and_labels_missin
     text = output.read_text(encoding="utf-8")
     assert "MET-1 cumple el umbral" in text
     assert "MET-2 no medido" in text and "MET-3 no medido" in text and "residual-effort.json" in text
+
+
+# --- Etiqueta `Estado`, versiones por medicion y evidencia del Baseline (tarea 28.1) -----------------------------------------
+def test_every_detail_table_labels_each_value_with_its_state_in_an_estado_column():
+    text = report()
+    met1_rows = [line for line in text.split("## MET-1")[1].split("\n## ")[0].splitlines() if line.startswith("| ") and "`" in line]
+    assert "| Estado |" in text and met1_rows and all("`medido`" in row for row in met1_rows)
+    assert all("`medido`" in line for line in text.split("## MET-2")[1].split("\n## ")[0].splitlines()
+               if line.startswith("| Cifra_Principal") or line.startswith("| Cota"))
+    assert all("`medido`" in line for line in text.split("## MET-3")[1].split("\n## ")[0].splitlines()
+               if line.startswith("| Tasa de T3") or line.startswith("| Sin las") or line.startswith("| Sensibilidad"))
+    t3, base = met1_file("t3", None), met1_file("baseline", None)
+    unmeasured = report(met1_t3=t3, met1_baseline=base).split("## MET-1")[1].split("\n## ")[0]
+    assert "`no medido`" in unmeasured and "`medido`" not in "".join(l for l in unmeasured.splitlines() if l.startswith("| 1 "))
+
+
+def test_the_versions_are_listed_per_measurement_and_only_identical_records_share_a_group():
+    same = report().split("## Versiones")[1]
+    assert same.count("### Medición de") == 1 and "MET-1 (T3), MET-1 (Baseline), MET-2 y MET-3" in same
+    later = dict(RUN, commit="b" * 40, date="2026-12-24")
+    text = report(met3=dict(met3(), run=later)).split("## Versiones")[1]
+    first, second = text.split("### Medición de MET-3")
+    assert "### Medición de MET-1 (T3), MET-1 (Baseline) y MET-2" in first and "a" * 40 in first and "b" * 40 not in first
+    assert "b" * 40 in second.split("### Sesión de T3")[0] and "a" * 40 not in second.split("### Sesión de T3")[0]
+    assert "### Sesión de T3" in text and "Kiro IDE: 1.7.61" in text
+
+
+def test_a_tool_the_result_did_not_record_is_declared_not_recorded_and_points_to_the_notes_only_when_they_are_included():
+    run = dict(RUN, tools={**RUN["tools"], "sam": None})
+    block = dict(met3(), run=run)
+    without = report(met3=block).split("## Versiones")[1]
+    assert "SAM CLI: no registrada en el resultado" in without and "no disponible" not in without
+    assert "Notas de la medición" not in without
+    with_notes = report(met3=block, met3_notes=NOTES).split("## Versiones")[1]
+    assert "SAM CLI: no registrada en el resultado" in with_notes and "constan en «Notas de la medición» de MET-3" in with_notes
+    complete = report(met3_notes=NOTES).split("## Versiones")[1]
+    assert "constan en" not in complete
+
+
+def test_the_not_applicable_baseline_shows_its_reason_and_each_evidence_output_in_a_code_block_never_as_zero():
+    evidence = [{"command": "serverless --version", "exit_code": 0, "output_excerpt": "Framework Core: 3.40.0", "date": "2026-12-23"},
+                {"command": "serverless package", "exit_code": 1, "output_excerpt": "Error:\nplugin not found\n```", "date": "2026-12-23"}]
+    block = {"status": "no aplicable", "reason": "El empaquetado fallo.", "attempt": {"procedure": "p", "evidence": evidence}}
+    section = report(met3=met3(baseline=block)).split("### Baseline de MET-3")[1].split("\n## ")[0]
+    assert "Motivo exacto: El empaquetado fallo." in section and "fallo.." not in section
+    assert "`no aplicable` (no es un 0 %)" in section and "Tasa del Baseline (`medido`)" not in section
+    assert len(re.findall(r"^ *`{3,}text$", section, re.MULTILINE)) == 2
+    assert "  Framework Core: 3.40.0" in section and "  plugin not found" in section and "  ````" in section
+
+
+def test_a_baseline_evidence_without_output_says_so_instead_of_leaving_an_empty_block():
+    evidence = [{"command": "serverless package", "exit_code": 1, "output_excerpt": "", "date": "2026-12-23"}]
+    block = {"status": "no aplicable", "reason": "Sin salida", "attempt": {"procedure": "p", "evidence": evidence}}
+    section = report(met3=met3(baseline=block)).split("### Baseline de MET-3")[1].split("\n## ")[0]
+    assert "Motivo exacto: Sin salida." in section and "Salida vacía." in section and "```" not in section
+
+
+def test_helpers_close_sentences_once_and_fence_code_longer_than_any_run_of_backticks():
+    assert [br.sentence(t) for t in ("a", "a.", "a?  ", "a!")] == ["a.", "a.", "a?", "a!"]
+    assert br.fenced("x\r\ny") == ["```text", "x", "y", "```"]
+    assert br.fenced("a ``` b", "  ") == ["  ````text", "  a ``` b", "  ````"]
+    assert br.kiro_version("## Versión de Kiro\n\n- Kiro IDE: 1.7.61\n") == "1.7.61"
+    assert br.kiro_version("## Versión de Kiro\n\nPENDIENTE\n") == "no registrada" and br.kiro_version(None) == "no registrada"

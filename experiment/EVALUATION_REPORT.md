@@ -12,16 +12,16 @@ Cada valor lleva la etiqueta `medido` o `no medido` (y `no aplicable` solo para 
 
 ## MET-1: cobertura funcional (umbral de más de 85 %)
 
-| # | Tratamiento | Entorno | Variante | Cobertura funcional | Rol |
-|---|---|---|---|---|---|
-| 1 | T3 | Entorno_Entregado | `with_declared_corrections` | 23 de 29 (79,3 %) | principal |
-| 2 | Baseline | Entorno_Entregado | `with_declared_corrections` | 0 de 29 (0,0 %) | comparable |
-| 3 | T3 | Entorno_Común | `with_declared_corrections` | 23 de 29 (79,3 %) | control |
-| 4 | Baseline | Entorno_Común | `with_declared_corrections` | 23 de 29 (79,3 %) | control |
-| 5 | T3 | Entorno_Entregado | `as_delivered` | 0 de 29 (0,0 %) | control |
-| 6 | Baseline | Entorno_Entregado | `as_delivered` | 0 de 29 (0,0 %) | control |
-| 7 | T3 | Entorno_Común | `as_delivered` | 0 de 29 (0,0 %) | control |
-| 8 | Baseline | Entorno_Común | `as_delivered` | 0 de 29 (0,0 %) | control |
+| # | Tratamiento | Entorno | Variante | Cobertura funcional | Estado | Rol |
+|---|---|---|---|---|---|---|
+| 1 | T3 | Entorno_Entregado | `with_declared_corrections` | 23 de 29 (79,3 %) | `medido` | principal |
+| 2 | Baseline | Entorno_Entregado | `with_declared_corrections` | 0 de 29 (0,0 %) | `medido` | comparable |
+| 3 | T3 | Entorno_Común | `with_declared_corrections` | 23 de 29 (79,3 %) | `medido` | control |
+| 4 | Baseline | Entorno_Común | `with_declared_corrections` | 23 de 29 (79,3 %) | `medido` | control |
+| 5 | T3 | Entorno_Entregado | `as_delivered` | 0 de 29 (0,0 %) | `medido` | control |
+| 6 | Baseline | Entorno_Entregado | `as_delivered` | 0 de 29 (0,0 %) | `medido` | control |
+| 7 | T3 | Entorno_Común | `as_delivered` | 0 de 29 (0,0 %) | `medido` | control |
+| 8 | Baseline | Entorno_Común | `as_delivered` | 0 de 29 (0,0 %) | `medido` | control |
 
 El Entorno_Entregado mide el conjunto de handlers más la infraestructura de base de datos que cada tratamiento entregó (T3, la revisión de Alembic del Skill 02; el Baseline, ninguna tabla). El Entorno_Común mide solo la calidad del código de los handlers con la misma infraestructura para ambos.
 
@@ -39,23 +39,23 @@ El 62 % del anteproyecto es un promedio ponderado por capas (`GAP_ANALYSIS.md`, 
 
 ## MET-2: esfuerzo residual (reducción de al menos 60 %)
 
-| Cifra | Esfuerzo de T3 | Reducción frente al Baseline |
-|---|---|---|
-| Cifra_Principal | 12,125 días-persona | 67,0 % |
-| Cota conservadora (`parcial` al 100 %) | 21,25 días-persona | 42,2 % |
-| Cota optimista (`parcial` al 0 %) | 3 días-persona | 91,8 % |
+| Cifra | Esfuerzo de T3 | Reducción frente al Baseline | Estado |
+|---|---|---|---|
+| Cifra_Principal | 12,125 días-persona | 67,0 % | `medido` |
+| Cota conservadora (`parcial` al 100 %) | 21,25 días-persona | 42,2 % | `medido` |
+| Cota optimista (`parcial` al 0 %) | 3 días-persona | 91,8 % | `medido` |
 
-Esfuerzo del Baseline: 36,75 días-persona con la misma Rúbrica (36,75 frente a 37 a 40 días-persona del rango del anteproyecto).
+Esfuerzo del Baseline (`medido`): 36,75 días-persona con la misma Rúbrica (36,75 frente a 37 a 40 días-persona del rango del anteproyecto).
 
 MET-2 cumple el umbral de reducción de al menos 60 % (Cifra_Principal: 12,125 días-persona; máximo 14,7). El umbral se evalúa solo sobre la Cifra_Principal.
 
 ## MET-3: desplegabilidad con `sam deploy` (umbral de más de 80 %)
 
-| Tasa | Recursos desplegados |
-|---|---|
-| Tasa de T3 (principal) | 45 de 169 (26,6 %) |
-| Sin las plantillas que exigen imagen de contenedor | 45 de 169 (26,6 %) |
-| Sensibilidad: sin fallas externas | 45 de 169 (26,6 %) |
+| Tasa | Recursos desplegados | Estado |
+|---|---|---|
+| Tasa de T3 (principal) | 45 de 169 (26,6 %) | `medido` |
+| Sin las plantillas que exigen imagen de contenedor | 45 de 169 (26,6 %) | `medido` |
+| Sensibilidad: sin fallas externas | 45 de 169 (26,6 %) | `medido` |
 
 MET-3 no cumple el umbral de más de 80 % (tasa de T3: 45 de 169 (26,6 %)).
 
@@ -65,17 +65,23 @@ El Baseline produce `serverless.yml` del Serverless Framework y no una Plantilla
 
 Tasa del Baseline: `no aplicable` (no es un 0 %).
 
-Motivo exacto: El empaquetado falló por causas ajenas a las plantillas: Serverless plugin "serverless-python-requirements" not found. Make sure it's installed and listed in the "plugins" section of your serverless config file. Run "serverless plugin install -n serverless-python-requirements" to install it..
+Motivo exacto: El empaquetado falló por causas ajenas a las plantillas: Serverless plugin "serverless-python-requirements" not found. Make sure it's installed and listed in the "plugins" section of your serverless config file. Run "serverless plugin install -n serverless-python-requirements" to install it.
 
-- Evidencia: comando `serverless --version`, código de salida 0, salida: Framework Core: 3.40.0
-Plugin: 7.2.3
-SDK: 4.5.1, fecha 2026-12-23.
-- Evidencia: comando `serverless package`, código de salida 1, salida: Error:
-Serverless plugin "serverless-python-requirements" not found. Make sure it's installed and listed in the "plugins" section of your serverless config file. Run "serverless plugin install -n serverless-python-requirements" to install it.
-Environment: win32, node 24.13.0, framework 3.40.0, plugin 7.2.3, SDK 4.5.1
-Docs:        docs.serverless.com
-Support:     forum.serverless.com
-Bugs:        github.com/serverless/serverless/issues, fecha 2026-12-23.
+- Evidencia: comando `serverless --version`, código de salida 0, fecha 2026-12-23. Salida:
+  ```text
+  Framework Core: 3.40.0
+  Plugin: 7.2.3
+  SDK: 4.5.1
+  ```
+- Evidencia: comando `serverless package`, código de salida 1, fecha 2026-12-23. Salida:
+  ```text
+  Error:
+  Serverless plugin "serverless-python-requirements" not found. Make sure it's installed and listed in the "plugins" section of your serverless config file. Run "serverless plugin install -n serverless-python-requirements" to install it.
+  Environment: win32, node 24.13.0, framework 3.40.0, plugin 7.2.3, SDK 4.5.1
+  Docs:        docs.serverless.com
+  Support:     forum.serverless.com
+  Bugs:        github.com/serverless/serverless/issues
+  ```
 
 La mejora relativa no se calcula porque el Baseline no tiene una tasa medida.
 
@@ -282,13 +288,45 @@ Las métricas de `EXPERIMENT_DESIGN.md` que MET-1 a MET-3 no incluyen son comple
 
 ## Versiones
 
+Cada medición registra su propio commit, fecha y herramientas; las que comparten el mismo registro se agrupan.
+
+### Medición de MET-1 (T3) y MET-1 (Baseline)
+
 - Commit evaluado: 9760423923893e847c2fd56b2ec69748a9f54fef
 - Fecha: 2026-12-22
 - Python: 3.11.9
 - cfn-lint: 1.61.0
-- SAM CLI: no disponible
+- SAM CLI: no registrada en el resultado
 - AWS CLI: 2.43.7
 - Docker (cliente): 29.1.3
 - Docker (motor): 29.1.3
 - Imagen de PostgreSQL_Prueba: postgres:15.4
-- Kiro IDE: - Kiro IDE: 1.7.61 (user setup)
+
+### Medición de MET-2
+
+- Commit evaluado: f0bffffa4e8c8a36db2ffe4b68243e9af0e5e6d8
+- Fecha: 2026-12-22
+- Python: 3.11.9
+- cfn-lint: 1.61.0
+- SAM CLI: no registrada en el resultado
+- AWS CLI: 2.43.7
+- Docker (cliente): 29.1.3
+- Docker (motor): 29.1.3
+- Imagen de PostgreSQL_Prueba: postgres:15.4
+
+### Medición de MET-3
+
+- Commit evaluado: 64473cd64fc644e581d0ccb8179f53315f8368c8
+- Fecha: 2026-12-24
+- Python: 3.11.9
+- cfn-lint: 1.61.0
+- SAM CLI: no registrada en el resultado
+- AWS CLI: 2.43.7
+- Docker (cliente): no registrada en el resultado
+- Docker (motor): no registrada en el resultado
+- Imagen de PostgreSQL_Prueba: postgres:15.4
+- Las versiones que este registro no guardó, si se comprobaron, constan en «Notas de la medición» de MET-3.
+
+### Sesión de T3
+
+- Kiro IDE: 1.7.61 (user setup)

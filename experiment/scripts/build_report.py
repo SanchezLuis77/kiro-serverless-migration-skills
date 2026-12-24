@@ -10,7 +10,10 @@ espanol. Reglas que fija este modulo (y verifican las pruebas):
   lista que falta y no declara el umbral;
 * MET-1 publica siempre las ocho cifras en una sola tabla y en orden fijo (`functional_figures.build_figures`);
 * la mejora relativa nunca divide por cero: con comparable 0 dice "no definida" y da la diferencia absoluta;
-* MET-3 del Baseline `no aplicable` se muestra con su motivo y su evidencia, nunca como 0 %.
+* MET-3 del Baseline `no aplicable` se muestra con su motivo y su evidencia, nunca como 0 %;
+* cada cifra de las tablas de detalle lleva su etiqueta (`medido` o `no medido`) en una columna `Estado`;
+* cada medición (MET-1 de T3 y del Baseline, MET-2, MET-3) se hizo en su propio commit y fecha: las versiones se listan
+  por medición y una herramienta que el resultado no registró (`null`) se declara "no registrada", no "no disponible".
 """
 import argparse
 import json
@@ -57,6 +60,21 @@ def rate_text(rate: Mapping[str, Any]) -> str:
 
 def points(value: float) -> str:
     return f"{value:+.1f} puntos porcentuales".replace(".", ",")
+
+
+def sentence(text: str) -> str:
+    """Cierra la frase con un punto sin duplicarlo cuando el texto citado ya termina en uno."""
+    text = text.rstrip()
+    return text if text.endswith((".", "!", "?")) else text + "."
+
+
+def fenced(text: str, indent: str = "") -> List[str]:
+    """Bloque de código con el texto tal cual; la valla es más larga que cualquier racha de comillas invertidas."""
+    fence = "```"
+    while fence in text:
+        fence += "`"
+    body = text.replace("\r\n", "\n").replace("\r", "\n").strip("\n").split("\n")
+    return [f"{indent}{fence}text"] + [f"{indent}{line}".rstrip() for line in body] + [f"{indent}{fence}"]
 
 
 def table(header: List[str], rows: List[List[str]]) -> List[str]:
@@ -112,9 +130,10 @@ def met1_section(t3: Optional[Dict], baseline: Optional[Dict]) -> List[str]:
     rows = []
     for row in summary["figures"]:
         value = figures.format_coverage(row["functional"]) if "functional" in row else f"no medido ({row['reason']})"
+        state = figures.MEASURED if "functional" in row else figures.NOT_MEASURED
         rows.append([str(row["n"]), TREATMENT_NAMES[row["treatment"]], ENVIRONMENT_NAMES[row["environment"]],
-                     f"`{row['variant']}`", value, row["role"]])
-    lines += table(["#", "Tratamiento", "Entorno", "Variante", "Cobertura funcional", "Rol"], rows)
+                     f"`{row['variant']}`", value, f"`{state}`", row["role"]])
+    lines += table(["#", "Tratamiento", "Entorno", "Variante", "Cobertura funcional", "Estado", "Rol"], rows)
     lines += ["El Entorno_Entregado mide el conjunto de handlers más la infraestructura de base de datos que cada "
               "tratamiento entregó (T3, la revisión de Alembic del Skill 02; el Baseline, ninguna tabla). El Entorno_Común "
               "mide solo la calidad del código de los handlers con la misma infraestructura para ambos.", "",
@@ -150,11 +169,13 @@ def met2_section(met2: Optional[Dict]) -> List[str]:
         return lines + [f"MET-2 no medido: {reason}; el informe no declara el umbral.", ""]
     t3, baseline = met2["t3"], met2["baseline"]
     reduction = t3["reduction_percent"]
-    lines += table(["Cifra", "Esfuerzo de T3", "Reducción frente al Baseline"], [
-        ["Cifra_Principal", f"{days(t3['principal'])} días-persona", pct(reduction["principal"])],
-        ["Cota conservadora (`parcial` al 100 %)", f"{days(t3['conservative'])} días-persona", pct(reduction["conservative"])],
-        ["Cota optimista (`parcial` al 0 %)", f"{days(t3['optimistic'])} días-persona", pct(reduction["optimistic"])]])
-    lines += [f"Esfuerzo del Baseline: {days(baseline['effort_person_days'])} días-persona con la misma Rúbrica "
+    lines += table(["Cifra", "Esfuerzo de T3", "Reducción frente al Baseline", "Estado"], [
+        ["Cifra_Principal", f"{days(t3['principal'])} días-persona", pct(reduction["principal"]), "`medido`"],
+        ["Cota conservadora (`parcial` al 100 %)", f"{days(t3['conservative'])} días-persona", pct(reduction["conservative"]),
+         "`medido`"],
+        ["Cota optimista (`parcial` al 0 %)", f"{days(t3['optimistic'])} días-persona", pct(reduction["optimistic"]),
+         "`medido`"]])
+    lines += [f"Esfuerzo del Baseline (`medido`): {days(baseline['effort_person_days'])} días-persona con la misma Rúbrica "
               f"({baseline['difference_with_proposal_range']} días-persona del rango del anteproyecto).", ""]
     verdict = "cumple" if t3["threshold_met_on_principal"] else "no cumple"
     lines += [f"MET-2 {verdict} el umbral de reducción de al menos 60 % (Cifra_Principal: {days(t3['principal'])} "
@@ -186,13 +207,17 @@ def baseline_met3_lines(met3: Mapping[str, Any]) -> List[str]:
             relative = (t3["percent"] - base["percent"]) / base["percent"] * 100
             lines += [f"Mejora relativa de T3 sobre el Baseline: mejora relativa de {pct(relative)} (diferencia: {difference}).", ""]
     elif status == "no aplicable":
-        lines += ["Tasa del Baseline: `no aplicable` (no es un 0 %).", "", f"Motivo exacto: {block.get('reason', 'no registrado')}.", ""]
+        lines += ["Tasa del Baseline: `no aplicable` (no es un 0 %).", "",
+                  sentence(f"Motivo exacto: {block.get('reason', 'no registrado')}"), ""]
         for item in (block.get("attempt") or {}).get("evidence", []):
+            excerpt = str(item.get("output_excerpt") or "").strip()
             lines += [f"- Evidencia: comando `{item['command']}`, código de salida {item.get('exit_code', 'n/d')}, "
-                      f"salida: {item['output_excerpt']}, fecha {item['date']}."]
+                      f"fecha {item['date']}. Salida" + (":" if excerpt else " vacía.")]
+            if excerpt:
+                lines += fenced(excerpt, "  ")
         lines += ["", "La mejora relativa no se calcula porque el Baseline no tiene una tasa medida.", ""]
     else:
-        lines += [f"Tasa del Baseline: `no medido`: {block.get('reason', 'sin datos')}.", ""]
+        lines += [sentence(f"Tasa del Baseline: `no medido`: {block.get('reason', 'sin datos')}"), ""]
     return lines + ["El umbral de 80 % se evalúa solo sobre la tasa de T3.", ""]
 
 
@@ -206,12 +231,12 @@ def met3_section(met3: Optional[Dict], notes: Optional[str] = None) -> List[str]
     if not is_measured(met3):
         return lines + [f"MET-3 no medido: {met3.get('reason', 'sin datos')}; el informe no declara el umbral.", "",
                         f"Falta: {MET3_MISSING}.", ""]
-    rows = [["Tasa de T3 (principal)", rate_text(met3["rate"])]]
+    rows = [["Tasa de T3 (principal)", rate_text(met3["rate"]), "`medido`"]]
     for key, label in (("rate_excluding_container_image_templates", "Sin las plantillas que exigen imagen de contenedor"),
                        ("rate_excluding_external_causes", "Sensibilidad: sin fallas externas")):
         if key in met3:
-            rows.append([label, rate_text(met3[key])])
-    lines += table(["Tasa", "Recursos desplegados"], rows)
+            rows.append([label, rate_text(met3[key]), "`medido`"])
+    lines += table(["Tasa", "Recursos desplegados", "Estado"], rows)
     threshold = met3.get("threshold_percent", 80)
     verdict = "cumple" if met3["rate"]["percent"] > threshold else "no cumple"
     lines += [f"MET-3 {verdict} el umbral de más de {threshold} % (tasa de T3: {rate_text(met3['rate'])}).", ""]
@@ -310,40 +335,87 @@ def complementary_section(values: Optional[Mapping[str, Any]]) -> List[str]:
 
 
 def kiro_version(session_record: Optional[str]) -> str:
+    """Versión de Kiro IDE del registro de la sesión: sin el marcador de lista ni la etiqueta `Kiro IDE:` si la línea los trae."""
     if not session_record:
         return "no registrada"
     match = re.search(r"^##\s+Versi[oó]n de Kiro\s*\n+\s*([^\n]+)", session_record, re.MULTILINE)
-    value = match.group(1).strip() if match else ""
+    value = re.sub(r"^(?:[-*]\s+)?(?:Kiro IDE:\s*)?", "", match.group(1).strip(), flags=re.IGNORECASE).strip() if match else ""
     return value if value and "PENDIENTE" not in value else "no registrada"
 
 
-def versions_section(run: Optional[Mapping[str, Any]], session_record: Optional[str]) -> List[str]:
+def join_labels(labels: List[str]) -> str:
+    return labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " y " + labels[-1]
+
+
+def run_groups(measurements: List[Any]) -> List[Any]:
+    """Agrupa las mediciones que comparten el mismo bloque `run`; devuelve `[(etiquetas, run)]` en orden de aparición."""
+    groups: List[Any] = []
+    for label, block in measurements:
+        run = (block or {}).get("run")
+        if not run:
+            continue
+        for labels, known in groups:
+            if known == run:
+                labels.append(label)
+                break
+        else:
+            groups.append(([label], run))
+    return groups
+
+
+def run_lines(run: Mapping[str, Any]) -> List[str]:
+    tools = run.get("tools") or {}
+    docker = tools.get("docker") or {}
+    show = lambda value: value or "no registrada en el resultado"
+    return [f"- Commit evaluado: {run['commit']}", f"- Fecha: {run['date']}", f"- Python: {show(run.get('python'))}",
+            f"- cfn-lint: {show(tools.get('cfn-lint'))}", f"- SAM CLI: {show(tools.get('sam'))}",
+            f"- AWS CLI: {show(tools.get('aws'))}", f"- Docker (cliente): {show(docker.get('client'))}",
+            f"- Docker (motor): {show(docker.get('engine'))}",
+            f"- Imagen de PostgreSQL_Prueba: {show(run.get('postgres_image'))}"]
+
+
+def has_unrecorded_tool(run: Mapping[str, Any]) -> bool:
+    tools = run.get("tools") or {}
+    docker = tools.get("docker") or {}
+    return not all((tools.get("cfn-lint"), tools.get("sam"), tools.get("aws"), docker.get("client"), docker.get("engine")))
+
+
+def versions_section(measurements: List[Any], session_record: Optional[str], notes_included: bool = False) -> List[str]:
+    """Versiones y commit de cada medición (`[(etiqueta, bloque del resultado)]`). Cada medición se hizo en su propio
+    commit: no se muestra el de una como si fuera el de todas. Si MET-3 dejó una herramienta sin registrar y las notas de la
+    medición están en el informe, se remite a ellas."""
     lines = ["## Versiones", ""]
-    if run:
-        tools, docker = run.get("tools", {}), run.get("tools", {}).get("docker", {})
-        show = lambda value: value or "no disponible"
-        lines += [f"- Commit evaluado: {run['commit']}", f"- Fecha: {run['date']}", f"- Python: {run['python']}",
-                  f"- cfn-lint: {show(tools.get('cfn-lint'))}", f"- SAM CLI: {show(tools.get('sam'))}",
-                  f"- AWS CLI: {show(tools.get('aws'))}", f"- Docker (cliente): {show(docker.get('client'))}",
-                  f"- Docker (motor): {show(docker.get('engine'))}",
-                  f"- Imagen de PostgreSQL_Prueba: {run.get('postgres_image', 'no disponible')}"]
+    groups = run_groups(measurements)
+    if groups:
+        lines += ["Cada medición registra su propio commit, fecha y herramientas; las que comparten el mismo registro se "
+                  "agrupan.", ""]
+        for labels, run in groups:
+            lines += [f"### Medición de {join_labels(labels)}", ""] + run_lines(run)
+            if notes_included and "MET-3" in labels and has_unrecorded_tool(run):
+                lines += ["- Las versiones que este registro no guardó, si se comprobaron, constan en «Notas de la medición» "
+                          "de MET-3."]
+            lines += [""]
+        without = [label for label, block in measurements if not (block or {}).get("run")]
+        if without:
+            lines += [f"Sin versiones registradas (no hay resultados): {', '.join(without)}.", ""]
     else:
-        lines += ["- Commit evaluado y versiones de las herramientas: no disponibles (no hay resultados medidos)."]
-    return lines + [f"- Kiro IDE: {kiro_version(session_record)}", ""]
+        lines += ["- Commit evaluado y versiones de las herramientas: no disponibles (no hay resultados medidos).", ""]
+    return lines + ["### Sesión de T3", "", f"- Kiro IDE: {kiro_version(session_record)}", ""]
 
 
 # --- Informe -------------------------------------------------------------------------------------
 def build_report(results: Mapping[str, Any]) -> str:
     t3, baseline = results.get("met1_t3"), results.get("met1_baseline")
     met2, met3 = results.get("met2"), results.get("met3")
-    run = next((block["run"] for block in (t3, baseline, met2, met3) if block and block.get("run")), None)
+    measurements = [("MET-1 (T3)", t3), ("MET-1 (Baseline)", baseline), ("MET-2", met2), ("MET-3", met3)]
+    notes_included = is_measured(met3) and bool((results.get("met3_notes") or "").strip())
     lines = ["# Informe de evaluación: Baseline frente a T3", "",
              "Cada valor lleva la etiqueta `medido` o `no medido` (y `no aplicable` solo para el Baseline de MET-3); "
              "ningún valor se estima. El informe no declara un umbral que la medición no respalda.", ""]
     for part in (comparison_section(t3, baseline, met2, met3), met1_section(t3, baseline), met2_section(met2),
                  met3_section(met3, results.get("met3_notes")), provenance_section(results.get("provenance")),
                  limitations_section(), claude_section(), complementary_section(results.get("complementary")),
-                 versions_section(run, results.get("session_record"))):
+                 versions_section(measurements, results.get("session_record"), notes_included)):
         lines += part
     return "\n".join(lines).rstrip("\n") + "\n"
 
