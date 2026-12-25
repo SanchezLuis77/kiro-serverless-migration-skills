@@ -42,7 +42,7 @@ Experimento empírico preliminar sobre un monolito Flask (5 módulos, 29 endpoin
 | 4 | `skill-04-uploads` | Bucket S3 y Lambda de POST firmado para reemplazar el guardado en disco, guía de migración del cliente y evaluación de estrategias de almacenamiento (`STORAGE_STRATEGY_EVALUATION.md`) | 2.074 | 261 |
 | 5 | `skill-05-validator` | Valida la salida de los Skills 2 a 4 (reporte, lista de verificación y cobertura de brechas) y, con `--generate`, la observabilidad (alarmas, tableros y filtros de métricas de CloudWatch) y la operación (eventos de prueba, datos de desarrollo, pruebas generadas y entorno local) | 4.696 | 488 |
 
-Las líneas son las de los scripts de cada Skill; las pruebas son las que `pytest` recolecta en la carpeta de cada Skill. La suite completa tiene 3.150 (con las de `skills/_test_support/` y `experiment/`).
+Las líneas son las de los scripts de cada Skill; las pruebas son las que `pytest` recolecta en la carpeta de cada Skill. La suite completa tiene 3.156 (con las de `skills/_test_support/` y `experiment/`): 3.153 pasan, 2 se omiten con motivo y 1 es un `xfail` esperado.
 
 Las pruebas (`python -m pytest`) validan las plantillas con `cfn-lint`, ejecutan el código Lambda generado y
 comprueban el formato de los `SKILL.md` con el validador oficial del estándar.

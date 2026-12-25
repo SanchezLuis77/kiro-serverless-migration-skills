@@ -240,4 +240,4 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Resultado de la suite completa, con `PYTHONIOENCODING`, `PYTHONUTF8` y `JWT_SECRET_KEY` sin definir (Windows, Python 3.11), el 2026-12-23: **3129 pasan, 2 se omiten y 1 `xfail`** (61 min). El flujo `Validate Skills` de GitHub Actions (`.github/workflows/validate.yml`) terminó en verde en los 7 trabajos para el commit `9ff62de` (ejecución 51382735136). La cifra de la suite completa se repite en el punto de control final.
+Resultado de la suite completa, con `PYTHONIOENCODING`, `PYTHONUTF8` y `JWT_SECRET_KEY` sin definir y con Docker Desktop iniciado (Windows, Python 3.11), el 2026-12-24: **3153 pasan, 2 se omiten (con motivo) y 1 `xfail`** (1 h 5 min). El flujo `Validate Skills` de GitHub Actions (`.github/workflows/validate.yml`) terminó en verde en los 7 trabajos para el commit `443a987` (ejecución 51676132943).
